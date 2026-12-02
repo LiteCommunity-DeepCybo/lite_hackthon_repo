@@ -1,0 +1,33 @@
+# ===========================================================================
+# ⚠️⚠️ 未实现 —— 本工作区**没有任何节点提供本服务**，调用会超时。
+# ===========================================================================
+#
+# 本定义描述的是一套**规划过但从未实现**的驱动设计（`robstride_hardware`：
+# 带 DISABLED/COMMS_ONLY/ENABLED/RUNNING 四态机 + 运行期 MotionMode 切换）。
+# 现行驱动 `lite_driver` **刻意删掉了**那个四态机：
+#
+#   · 使能 → 由硬件生命周期决定，运行期用 `/<arm>/set_enabled` (std_srvs/SetBool)
+#   · 协议 → 由启动参数 `control_mode:=mit|csp` 决定，运行期**不可切**
+#   · 模式 → 由 lite_bridge 的 `/lite_bridge/set_mode` (SetMode.srv) 决定
+#
+# 保留本文件是因为其注释记录了当时的安全推理，有参考价值。
+# 新代码**请勿依赖**它。分组说明见 robstride_msgs/CMakeLists.txt。
+# ===========================================================================
+
+# 读取一次完整状态：总线汇总 + 逐台电机详情。
+#
+# 目的是让诊断客户端只需一个服务调用就能拿到全部信息，
+# 避免 MotorState/BusStatus 多话题订阅与时间同步问题。
+#
+# 与话题的分工：
+#   若需要连续监测，请订阅 robstride_msgs/MotorState 与 BusStatus 话题；
+#   本服务适合"点一次、看一眼"的场景。
+
+string joint_name   # 留空 = 返回全部关节
+
+---
+bool ok
+string message
+
+robstride_msgs/BusStatus bus
+robstride_msgs/MotorState[] motors

@@ -1,0 +1,94 @@
+# SetSource —— 数据源控制与切换（lite_bridge）
+#
+# ===========================================================================
+# 它解决什么
+# ===========================================================================
+#
+# 桥的 SourceArbiter 会在多个数据源（moveit / teleop / llm / replay）之间自动
+# 按"优先级 + 独占 + 超时"裁定控制权。但**自动**之外还需要**人工干预**：
+#
+#   · "现在让遥操接管一会儿"      → MODE_HANDOVER
+#   · "锁死用 moveit，别人别抢"    → MODE_LOCK
+#   · "让大模型跑 30 秒然后还回去" → MODE_PREEMPT
+#   · "回到自动"                  → MODE_AUTO
+#
+# 此前只有一个 `~/set_active_source`，语义是**硬锁**。它不够用：
+# 想"让 teleop 接管一下"时，操作员一松手 teleop 就超时 → 桥进 SAFE_HOLD
+# → 机械臂**软掉下坠**。那不是他要的；他要的是"teleop 一动就归它，
+# 一停就还给 moveit"。所以加了 HANDOVER。
+#
+# ===========================================================================
+# 四种模式
+# ===========================================================================
+#
+#   MODE_AUTO(0)      解除干预，回自动仲裁。`source` 被忽略。
+#
+#   MODE_LOCK(1)      **硬锁**。受干预的源只要在发命令就一直是它（不看优先级）。
+#                     它超时/无数据 → **SAFE_HOLD**（不自动让给别人）。
+#                     语义："我说了算，它不行就停。"
+#
+#   MODE_HANDOVER(2)  **移交**。受干预的源只要在发命令就一直是它。
+#                     它超时/无数据 → **放弃干预，回自动仲裁**（不 SAFE_HOLD）。
+#                     语义："先让它试试，它不行就按老规矩来。"
+#                     ★ 这是"人工接管后自动还回去"的落点。
+#
+#   MODE_PREEMPT(3)   **临时抢占** = LOCK + 到期自动解除。
+#                     窗口内按 LOCK 语义（显式意图不被推翻）；
+#                     `now >= 请求时刻 + hold_ms` 后自动回 AUTO。
+#                     ⚠️ 窗口是**绝对时间**，与源是否在发命令无关 ——
+#                        "抢占 30 秒"就是 30 秒。
+#
+# ===========================================================================
+# 它与"自动仲裁"的关系
+# ===========================================================================
+#
+# 干预**优先于**优先级/独占：受干预的源只要新鲜就一直持有控制权，
+# 哪怕有更高优先级且 exclusive 的源在抢。想让它重新参与竞争就 MODE_AUTO。
+#
+# ⚠️ 干预**不改变**各源的优先级配置 —— 那是启动参数（`source_priorities`）。
+#
+# ===========================================================================
+# 语义：**同步**
+# ===========================================================================
+# 本服务在返回前重算一次仲裁（`tick`），所以响应里的 `active_source`
+# 是**切换后**的实际值，不是"请求已受理"。`source_online=false`
+# 表示目标源现在没有任何新鲜命令 —— 此时：
+#   · HANDOVER → 会立刻回退到自动仲裁（响应里 active_source 可能是别人）
+#   · LOCK     → 会立刻进 SAFE_HOLD（响应里 arbitration_state=SAFE_HOLD）
+
+uint8 MODE_AUTO     = 0
+uint8 MODE_LOCK     = 1
+uint8 MODE_HANDOVER = 2
+uint8 MODE_PREEMPT  = 3
+
+# 目标数据源名。MODE_AUTO 时忽略。未知名字 → ok=false，并在响应里列出
+# `available_sources` 供自查（不必再去查 get_status）。
+string source
+
+# 目标模式。见上方常量。
+uint8 mode
+
+# MODE_PREEMPT 的窗口长度（毫秒）。<=0 → 拒绝（抢占必须有期限）。
+# 其它模式忽略。
+float64 hold_ms
+
+---
+bool ok
+string message
+
+# --- 切换**后**的回读（本服务已重算过仲裁）---
+string active_source            # 实际持有控制权的源；空 = 无人控制
+string manual_override          # 当前受干预的源名；空 = 无干预
+uint8 override_mode
+string override_mode_name       # NONE / LOCK / HANDOVER
+float64 override_remaining_ms   # 干预剩余毫秒；-1 = 不限时
+uint8 arbitration_state
+string arbitration_state_name   # IDLE / ACTIVE / PREEMPTING / SAFE_HOLD / FAULT
+
+# 目标源现在是否有新鲜命令（在 timeout 内）。
+bool source_online
+
+# --- 枚举（`source` 拼错时不用再查 get_status）---
+string[] available_sources
+uint8[] source_states           # 0=IDLE 1=ACTIVE 2=SUSPENDED 3=TIMEOUT
+string[] source_state_names

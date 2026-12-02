@@ -1,0 +1,66 @@
+# 单轴台架测试：零力矩（安全默认）
+#
+# ===========================================================================
+# 用途
+# ===========================================================================
+#
+# 不拉起整个机器人，只验证 lite_driver 插件本身：
+#   · 总线能否打开、电机能否扫到
+#   · 状态接口（position/velocity/effort）读数是否正确
+#   · 命令接口是否被正确声明（5 个）
+#
+# 本配置让插件每拍发 MIT(0,0,0,0,0) 帧 —— stiffness=0 / damping=0 /
+# torque=0，即**零指令力矩**。电机保持可手推的柔顺状态，适合：
+#   · 首次上电确认连线与 ID
+#   · 标定前手动扳动关节
+#   · 观察 /joint_states 读数是否合理
+#
+# ===========================================================================
+# ⚠️ 这里用 ROS 自带控制器，不依赖任何第三方控制器包
+# ===========================================================================
+#
+# 上游 bar_robstride 的台架测试用的是 bar/ZeroTorqueController 与
+# bar/MITJointTrajectoryController（在 bar_controllers 包里）。
+# 本包**不搬控制器包**，改用 ROS 自带的：
+#
+#   forward_command_controller/MultiInterfaceForwardCommandController
+#     —— 它能一次占用一个关节的**全部 5 个命令接口**
+#        （position/velocity/effort/stiffness/damping），
+#        正好匹配本插件导出的 MIT 接口集合。
+#
+# 用法：给它发一条 Float64MultiArray，顺序即 interface_names。
+#   零力矩（柔顺，可手推）：
+#     ros2 topic pub --once /forward_mit_controller/commands \
+#       std_msgs/msg/Float64MultiArray "{data: [0,0,0,0,0]}"
+#
+#   保持当前位置（Kp 给一点刚度即可顶住，但别给大）：
+#     ros2 topic pub -r 100 /forward_mit_controller/commands \
+#       std_msgs/msg/Float64MultiArray "{data: [0,0,0,20,0.5]}"
+#     ⚠️ position=0 会命令电机**去零点**。要"保持"，position 必须填
+#        当前实测位置（看 /joint_states）。上游踩过这个坑。
+#
+# ===========================================================================
+# ⚠️ 首次上机请保持 update_rate 低、并确保机械固定牢靠
+# ===========================================================================
+
+controller_manager:
+  ros__parameters:
+    update_rate: 100  # Hz —— 首次上实机刻意取低
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    # 默认**不加载任何会主动出力的控制器**。
+    # 只加载 broadcaster，让插件以 MIT(0,0,0,0,0) 跑（电机自由可手推）。
+    forward_mit_controller:
+      type: forward_command_controller/MultiInterfaceForwardCommandController
+
+forward_mit_controller:
+  ros__parameters:
+    joint: actuator_1
+    interface_names:
+      - position
+      - velocity
+      - effort
+      - stiffness
+      - damping

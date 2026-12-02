@@ -1,0 +1,97 @@
+# GetBridgeStatus —— lite_bridge 的**全景回读**
+#
+# ===========================================================================
+# 为什么需要它
+# ===========================================================================
+#
+# 此前要看"机器人现在到底处于什么状态"，得分别查三处：
+#   · mode_manager/get_mode          —— 模式与控制器
+#   · lite_bridge/get_status         —— 仲裁状态（且只打日志，结构化不了）
+#   · lite_bridge/...                —— 协议要靠猜
+#
+# 现在一个调用看清全部：协议 / 模式 / 控制器 / 仲裁 / 数据源 / 安全 / 转发。
+# 这是"上层只关注桥"的另一半 —— 下发用 SetMode，回读用本服务。
+#
+# ⚠️ 一致性说明：本服务的模式段与 SetMode.srv 的响应段**同源同义**，
+#    都取自 controller_manager 的**实际**状态，不是记账。
+#    `mode` 与 `controller_active` 可能不一致（记账成功但控制器没跑起来）
+#    —— 那正是要暴露的情形。
+
+---
+bool ok
+string message
+
+# ===========================================================================
+# 一、协议与模式（与 SetMode.srv 响应段同义）
+# ===========================================================================
+
+uint8 protocol                 # 0=mit 1=csp
+string protocol_name
+uint8 mode
+string mode_name
+string mode_desc
+string mode_group               # "mit" | "csp"
+bool controller_active          # 目标控制器是否真的 active
+string active_controller
+
+bool zero_torque_loaded
+bool hold_loaded
+bool tracking_loaded
+bool csp_monitor_loaded
+bool csp_hold_loaded
+bool csp_tracking_loaded
+
+# ===========================================================================
+# 二、数据源仲裁
+# ===========================================================================
+
+# 当前被授权影响电机的源名。空 = 无人控制
+string active_source
+# 操作员是否用 set_active_source 显式锁定了某个源（值为源名；空 = 未锁定）
+string manual_override
+# 0=IDLE 1=ACTIVE 2=PREEMPTING 3=SAFE_HOLD 4=FAULT
+uint8 arbitration_state
+string arbitration_state_name
+# 累计被丢弃的命令数（未授权源 / 超时 / 长度错位 / NaN）
+int64 rejected_commands
+string last_reject_reason
+
+# 逐源详情（三个数组同序）
+string[] source_names
+uint8[] source_priorities
+# 各源状态：0=IDLE 1=ACTIVE 2=SUSPENDED 3=TIMEOUT
+uint8[] source_states
+string[] source_state_names
+# 距上次收到该源命令的毫秒数；从未收到时为 -1
+float64[] ms_since_last
+
+# ===========================================================================
+# 三、命令转发
+# ===========================================================================
+
+# 命令入口话题（由 launch 的 controller:= 决定，桥只如实报告）
+string mit_command_topic
+string csp_command_topic
+# 整机直控入口是否启用（由 arm_joints 参数决定）
+bool csp_forwarding_enabled
+string csp_forwarding_entry     # "/lite_bridge/csp_command"
+string[] csp_forwarding_arms    # 每条臂的转发目标话题
+
+# ===========================================================================
+# 四、安全（订阅 /safety_status 累计）
+# ===========================================================================
+
+# 0=OK 1=WARN 2=FAULT
+uint8 safety_level
+string safety_level_name
+uint32 safety_flags
+# 最近一次非 OK 的来源（如 "lite_driver_safety_can0"）
+string safety_source
+bool degrade_enabled            # safety_degrade_enabled 参数
+
+# ===========================================================================
+# 五、关节
+# ===========================================================================
+
+# 桥归一化后的关节顺序（= canonical_joints，与控制器 joints 参数应一致）
+string[] joint_names

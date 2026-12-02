@@ -1,0 +1,34 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>lite_description</name>
+  <version>0.1.0</version>
+  <description>
+    Lite 双臂（含夹爪）机器人描述包：URDF / xacro / mesh / MJCF / RViz 配置。
+    由 lite_core_controller 的 lite_urdf 移植而来，ros2_control 块已改为
+    面向本项目私有协议驱动（lite_driver/LiteDriverSystem，MIT 运控）。
+  </description>
+  <maintainer email="teamlite@example.com">TeamLite DeepCybo</maintainer>
+  <license>Proprietary</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <!-- 可视化 / 模型解析 -->
+  <exec_depend>joint_state_publisher</exec_depend>
+  <exec_depend>joint_state_publisher_gui</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <exec_depend>xacro</exec_depend>
+
+  <!-- ros2_control 真实硬件路径所需的驱动插件 -->
+  <exec_depend>lite_driver</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

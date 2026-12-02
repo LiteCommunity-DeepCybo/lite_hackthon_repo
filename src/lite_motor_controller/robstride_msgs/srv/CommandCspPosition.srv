@@ -1,0 +1,55 @@
+# ===========================================================================
+# ⚠️⚠️ 未实现 —— 本工作区**没有任何节点提供本服务**，调用会超时。
+# ===========================================================================
+#
+# 本定义描述的是一套**规划过但从未实现**的驱动设计（`robstride_hardware`：
+# 带 DISABLED/COMMS_ONLY/ENABLED/RUNNING 四态机 + 运行期 MotionMode 切换）。
+# 现行驱动 `lite_driver` **刻意删掉了**那个四态机：
+#
+#   · 使能 → 由硬件生命周期决定，运行期用 `/<arm>/set_enabled` (std_srvs/SetBool)
+#   · 协议 → 由启动参数 `control_mode:=mit|csp` 决定，运行期**不可切**
+#   · 模式 → 由 lite_bridge 的 `/lite_bridge/set_mode` (SetMode.srv) 决定
+#
+# 保留本文件是因为其注释记录了当时的安全推理，有参考价值。
+# 新代码**请勿依赖**它。分组说明见 robstride_msgs/CMakeLists.txt。
+# ===========================================================================
+
+# 直接向某关节下发一次 CSP 目标位置（写 loc_ref 0x7016）。
+#
+# 用途：非实时场景 —— 调试、标定、上位机手动点动。
+#
+# ⚠️ 与 ros2_control 的关系：
+#   常规控制**不要用本服务**，应当通过 position command_interface 下发，
+#   由硬件 write() 每周期写 loc_ref，这样才有轨迹插补和控制器统一管理。
+#   本服务的定位是"绕过控制器的一次性手动指令"。
+#
+# 冲突提示：
+#   若同时有控制器在写 position 接口，两者会互相覆盖（后写者胜）。
+#   硬件在每次调用本服务后会记录一条 warning 级日志以便排查。
+#
+# 目标位置会被按型号位置量程钳位（p_min/p_max，通常 ±4π）。
+
+string joint_name
+
+# 目标位置 rad。
+# 注意语义由 absolute 决定。
+float64 position
+
+# true  → position 是绝对位置
+# false → position 是相对**当前位置**的增量（默认，更安全）
+bool absolute
+
+# 可选：同时更新速度限制（rad/s）。<=0 表示不改动。
+float64 limit_spd
+
+---
+
+bool ok
+string message
+
+# 钳位后的实际下发值（绝对位置，rad）
+float64 applied_position
+# 是否发生了钳位
+bool clamped
+# 下发前测得的当前位置（rad），便于调用方算增量
+float64 current_position

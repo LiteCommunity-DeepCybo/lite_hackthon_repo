@@ -1,0 +1,161 @@
+<library path="lite_controller">
+  <!-- ===================================================================== -->
+  <!-- 三态运行模式：每个模式一个控制器，互斥激活                              -->
+  <!-- ===================================================================== -->
+  <!--
+    架构：「模式 = 哪个控制器在跑」（照搬 lite_ros2 的 bar_controllers 思路）。
+
+    三者占用**同一组 5 个 MIT 命令接口**，故任一时刻只能有一个 active。
+    切换由 mode_manager 节点调 controller_manager 的 switch_controller 完成。
+
+      0 ZERO_TORQUE  零力矩（带电 τ=0）
+      1 HOLD         保持位置（锁住）
+      2 TRACKING     跟踪命令          ← 使能控制
+  -->
+
+  <class
+    name="lite_controller/ZeroTorqueController"
+    type="lite_controller::ZeroTorqueController"
+    base_class_type="controller_interface::ControllerInterface">
+    <description>
+      零力矩控制器（ZERO_TORQUE 模式）。
+
+      每拍把全部 5 个命令接口写 0：
+        τ = Kp·Δp + Kd·Δv + τ_ff = 0
+      且 Kp=Kd=0，所以 position/velocity 即使有值也不产生力矩。
+      效果是电机**松劲** —— 机械臂可被手推动，不顶住。
+
+      ⚠️ 是"不出力"，不是"不带电" —— 电机仍使能（驱动 on_activate 发使能帧），
+      推它时有阻尼感。想彻底自由用 enable_on_activate:=false（标定用）。
+
+      也是故障回退的首选：
+      它不依赖任何状态读数，永远可以安全执行。
+
+      参数：joints
+      状态接口：**无**（全 0 是无条件安全的，不需要位置）
+    </description>
+  </class>
+
+  <class
+    name="lite_controller/HoldController"
+    type="lite_controller::HoldController"
+    base_class_type="controller_interface::ControllerInterface">
+    <description>
+      保持位置控制器（HOLD 模式）。
+
+      激活时捕获当前关节位置作为目标，之后每拍写：
+        position  = 捕获的位置（固定）
+        stiffness = 配置的 Kp（顶住外力）
+        damping   = 配置的 Kd
+        velocity/effort = 0
+      效果：电机锁在激活瞬间的姿态，忽略上层命令。
+
+      ⚠️ 唯一的安全依赖是"读到真实位置"。读不到时**拒绝激活**
+      （而不是拿 0 凑合 —— 那会让电机以满力矩冲向零点）。
+      运行中位置掉线则退化为写全 0（松劲）。
+
+      参数：joints / stiffness / damping / stiffness_scalar / damping_scalar
+      状态接口：position（需要读回当前位置）
+    </description>
+  </class>
+
+  <class
+    name="lite_controller/TrackingController"
+    type="lite_controller::TrackingController"
+    base_class_type="controller_interface::ControllerInterface">
+    <description>
+      跟踪控制器（TRACKING 模式）。
+
+      订阅 ~/command（robstride_msgs/JointCommand），把 N 关节 × 5 接口
+      一次写进命令接口。**唯一接受上层指令的控制器**。
+
+      为什么需要它：ROS 自带的 ForwardCommandController 只能一个接口，
+      MultiInterfaceForwardCommandController 只能一个关节（joint 是单数），
+      都无法一次控制整条臂（实测确认）。
+
+      校验：关节顺序 / 各数组长度 / 有限性，任一不符**整帧拒绝**。
+      陈旧命令策略：passive（默认，写全 0 松劲）| hold。
+
+      参数：joints / stale_command_policy / stale_command_timeout_ms
+      状态接口：**无**
+    </description>
+  </class>
+  <!-- ===================================================================== -->
+  <!-- CSP 组运行模式：5 CSP_MONITOR / 6 CSP_HOLD / 7 CSP_TRACKING            -->
+  <!-- ===================================================================== -->
+  <!--
+    ⚠️ CSP 的 position 是**绝对位置目标**（驱动写 loc_ref），写 0 不是松劲，
+       而是"命令电机奔向零点"。故这三个控制器：
+         · 只声明 position 一个命令接口（协议层没有力矩入口）；
+         · 被动帧写"最后已知位置"，绝不去零；
+         · 需要位置却读不到时拒绝激活，不拿 0 凑合。
+    MIT 组与 CSP 组**互不切换**（mode_manager 对跨组一律拒绝）。
+  -->
+
+  <class
+    name="lite_controller/CspMonitorController"
+    type="lite_controller::CspMonitorController"
+    base_class_type="controller_interface::ControllerInterface">
+    <description>
+      CSP 只读监视控制器（5 CSP_MONITOR）。
+
+      不声明任何命令接口 —— 谁也不写。电机由 mode_manager 经驱动的
+      ~/set_enabled(false) **失能**，故这一档是"真正 0 力矩 + 仍能读姿态"
+      （姿态来自驱动主动上报，类型 24，100 Hz）。
+
+      参数：joints
+      命令接口：**无**
+      状态接口：position
+    </description>
+  </class>
+
+  <class
+    name="lite_controller/CspHoldController"
+    type="lite_controller::CspHoldController"
+    base_class_type="controller_interface::ControllerInterface">
+    <description>
+      CSP 保持控制器（6 CSP_HOLD）。
+
+      激活时捕获当前关节位置，作为 loc_ref 的**绝对目标**一直写。
+      目标=实测位置 ⇒ 偏差为 0 ⇒ 不产生运动；外力推开后会被位置环拉回。
+
+      ⚠️ 位置读不到时**拒绝激活**（拿 0 当目标 = 命令电机奔向零点）。
+
+      参数：joints
+      命令接口：position
+      状态接口：position
+    </description>
+  </class>
+
+  <class
+    name="lite_controller/CspTrackingController"
+    type="lite_controller::CspTrackingController"
+    base_class_type="controller_interface::ControllerInterface">
+    <description>
+      CSP 跟踪控制器（7 CSP_TRACKING）。
+
+      订阅 ~/command（robstride_msgs/JointCommand），只取 position（绝对目标）。
+
+      ★ **目标锁存**：控制器维护一个锁存目标并**每拍持续发送**它 ——
+          · 激活时   → 锁存 = **激活瞬间实测位置**（与 6 CSP_HOLD 同姿态）
+                       ⇒ 刚切过来还没收到命令时，保持的正是 mode6 的姿态
+          · 收到命令 → 锁存 = 该命令的 position，并立刻写出去
+          · 命令陈旧 → **继续写锁存值** ⇒ **顶住**，不会松劲塌下来
+
+      ⚠️ 这与**上一版**相反：上一版陈旧时写的是"每拍刷新的实测位置"
+         （目标≈实际 → 位置环几乎不出力 → 手臂变软、受重力下坠）。
+         那是 MIT 组 passive=松劲 的近似，会在数据源掉线时让机械臂塌掉。
+
+      绝不写 0（写 0 = 奔向零点）。**激活时读不到实测位置会拒绝激活**
+      （与 6 CSP_HOLD 同一原则）。
+
+      ⚠️ 想要"真正 0 力矩"请切 5 CSP_MONITOR（会失能电机）；
+         想要"锁在进档姿态"请用 6 CSP_HOLD。
+
+      参数：joints / stale_command_timeout_ms
+            （后者**不再影响输出**，只触发一条陈旧告警）
+      命令接口：position
+      状态接口：position
+    </description>
+  </class>
+</library>

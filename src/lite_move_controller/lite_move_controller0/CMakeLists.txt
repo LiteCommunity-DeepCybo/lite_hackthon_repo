@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(lite_move_controller)
+find_package(ament_cmake REQUIRED)
+install(DIRECTORY lib/ DESTINATION lib USE_SOURCE_PERMISSIONS)
+install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
+ament_package()

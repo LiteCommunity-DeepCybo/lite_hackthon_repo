@@ -1,0 +1,46 @@
+# ===========================================================================
+# ⚠️ 已被 SetMode.srv 取代 —— lite_bridge 里**不再注册**本服务
+# ===========================================================================
+#
+# lite_bridge 现在只暴露**一个**模式入口：`/lite_bridge/set_mode`
+# (SetMode.srv)，它同时接受「协议」与「运行模式」两个字段，并统一处理
+# 跨协议拒绝（返回重启所需启动参数）。
+#
+# 此前模式入口散在三处（mode_manager/set_mode、lite_bridge/set_control_mode、
+# lite_bridge/set_operating_mode），后两个是死代码 —— 它们调用的
+# Enable/Disable/GetControlMode/SetMotionMode 服务无任何节点提供。
+#
+# 保留本定义供参考（其中的安全推理仍有价值）。新代码请用 SetMode.srv。
+# ===========================================================================
+
+# SetControlMode —— 切换驱动的控制协议（CSP / MIT）
+#
+# 这是"外部接口通过服务切换协议"的落点。请求由状态机（lite_bridge）
+# 接收，再由它去调驱动的原子原语 —— 外部**不直接**碰驱动，保证模式决策
+# 只有一个入口（两个入口会让状态机谎报，是历史踩过的坑）。
+#
+# ⚠️ 切换模式需要**先停机**（手册：运行中不可切换控制方式）。
+#    状态机不会替你隐式停机 —— 那会让一次"设置模式"的调用悄悄改变使能
+#    状态。正确用法：
+#       1) 先 set_operating_mode → COMMS_ONLY(1)
+#       2) 再调本服务
+#       3) 再 set_operating_mode → ENABLED(2)/RUNNING(3)
+
+uint8 MODE_CSP = 0
+uint8 MODE_MIT = 1
+
+# 目标协议。MODE_CSP / MODE_MIT
+uint8 mode
+
+# 是否允许状态机自动完成"停机 → 切换"。
+# false（默认）：电机使能中则直接拒绝，由操作员显式停机（可审计）。
+# true：状态机先把电机降到 COMMS_ONLY 再切，切完**不自动重新使能**。
+bool allow_auto_disable
+
+---
+bool ok
+string message
+
+# 切换后驱动**回读**到的实际模式。状态机绝不因"服务返回成功"就乐观上报。
+uint8 actual_mode
+string actual_mode_name

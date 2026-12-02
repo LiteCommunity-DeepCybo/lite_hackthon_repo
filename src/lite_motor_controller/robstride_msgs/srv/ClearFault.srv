@@ -1,0 +1,66 @@
+# ===========================================================================
+# ⚠️⚠️ 未实现 —— 本工作区**没有任何节点提供本服务**，调用会超时。
+# ===========================================================================
+#
+# 本定义描述的是一套**规划过但从未实现**的驱动设计（`robstride_hardware`：
+# 带 DISABLED/COMMS_ONLY/ENABLED/RUNNING 四态机 + 运行期 MotionMode 切换）。
+# 现行驱动 `lite_driver` **刻意删掉了**那个四态机：
+#
+#   · 使能 → 由硬件生命周期决定，运行期用 `/<arm>/set_enabled` (std_srvs/SetBool)
+#   · 协议 → 由启动参数 `control_mode:=mit|csp` 决定，运行期**不可切**
+#   · 模式 → 由 lite_bridge 的 `/lite_bridge/set_mode` (SetMode.srv) 决定
+#
+# 保留本文件是因为其注释记录了当时的安全推理，有参考价值。
+# 新代码**请勿依赖**它。分组说明见 robstride_msgs/CMakeLists.txt。
+# ===========================================================================
+
+# 清除电机故障状态（在线恢复 Phase::FAULT）。
+#
+# 背景：驱动在收到"疑似有故障"的反馈时会把电机相位置为 Phase::FAULT，
+#       此后 commandCsp() 一律拒绝下发（表现为每秒一条
+#       "当前状态 FAULT 不允许下发位置指令"）。这是一个**粘性**状态，
+#       没有任何自动恢复路径，早期版本也没有暴露任何服务 ——
+#       一旦锁死只能重启 ros2_control_node。
+#
+# 本服务提供显式的在线恢复入口。
+#
+# ⚠️ 安全语义（与急停/碰撞复位一致，刻意不自动恢复）：
+#   · 清故障**不会**让电机自动上电或恢复运动 —— 清完相位回到 READY，
+#     仍需显式 set_operating_mode → ENABLED(2)/RUNNING(3) 才会带电。
+#   · 清故障**不会**清除"为什么会故障"的根因。若电机侧 faultSta
+#     真的非零（可用 `safety_check <if> --can-id N --faults` 只读确认），
+#     清完很快会再次置位 —— 那时应先排查硬件。
+#
+# 用法：
+#   # 查询（不改状态）
+#   ros2 service call /liteleftarm/clear_fault robstride_msgs/srv/ClearFault "{}"
+#
+#   # 清除故障（会发一帧类型 4 + Byte0=1 停止帧，**会失能该电机**）
+#   ros2 service call /liteleftarm/clear_fault robstride_msgs/srv/ClearFault "{clear: true}"
+
+# true = 执行清除；false（默认）= 只查询当前故障状态
+bool clear
+
+# 可选：只处理指定关节（留空 = 全部）
+string joint_name
+
+---
+
+bool ok
+string message
+
+# 本次操作前，是否至少有一台电机处于 FAULT
+bool had_fault
+
+# 操作前处于 FAULT 的关节名列表
+string[] faulted_joints
+
+# 操作后仍处于 FAULT 的关节名列表（清失败/复位失败）
+string[] still_faulted
+
+# 逐关节故障快照（顺序与 joints 一致）—— 便于确认"是真故障还是误报"
+string[] joints
+uint32[] fault_bits
+uint32[] warning_bits
+uint8[] phases
+string[] phase_names

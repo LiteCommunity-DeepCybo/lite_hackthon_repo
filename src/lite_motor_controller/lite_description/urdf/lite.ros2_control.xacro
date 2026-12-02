@@ -1,0 +1,623 @@
+<?xml version="1.0"?>
+<!--
+  Lite 双臂 ros2_control 硬件描述（面向本项目 CSP-only 私有协议驱动）。
+
+  ===========================================================================
+  与上游 lite_urdf 版本的关键差异
+  ===========================================================================
+
+  上游版本面向 bar_robstride/RobstrideSystem，使用 MIT 模式：
+      command_interface = position / velocity / effort / stiffness / damping
+  本项目驱动（lite_driver/LiteDriverSystem）为 **MIT 运控**：
+      command_interface = position                    （唯一指令入口，写 loc_ref）
+      state_interface   = position / velocity / effort
+  因此本文件里所有关节的**命令接口只保留 position**。若仍声明
+  velocity/effort/stiffness/damping，controller_manager 会因"导出接口数量与
+  声明不符"而加载失败。
+
+  ===========================================================================
+  「实机有没有夹爪」——用 mode 参数区分
+  ===========================================================================
+
+  模型（运动学）与实机（电机）是两件事，必须分开看：
+
+    运动学（lite.urdf.xacro）**始终包含**夹爪连杆与关节：
+        left_gripper / right_gripper                 ← 主动指（prismatic，米）
+        left_gripper_passive_joint / right_...       ← 被动指（<mimic> 跟随）
+        一个电机驱动两根手指，第二根通过 mimic 联动 —— 模型已如实建模。
+      ⇒ 即使实机没装夹爪，模型里也有夹爪外形，RViz 显示完整。
+      ⇒ 手指是**直线**运动；电机是**转动**的（0..360°），两者由
+        `interface_type=gripper_opening` 换算。详见下方宏的说明。
+
+    电机（本文件的 ros2_control 块）由 mode 决定要不要下发夹爪：
+        mode:=arms_grippers（默认）→ 16 关节，含 left_gripper(18)/right_gripper(28)
+        mode:=arms                → 14 关节，**不下发**夹爪电机
+
+  ⚠️ 关键：mode 只影响**电机列表**，不影响运动学。
+     实机没装夹爪时必须用 mode:=arms，否则驱动会去使能 id 18/28 ——
+     那两台电机不存在，CSP 进入会失败（"进入 CSP 失败"），
+     整个硬件组件 activate 失败，**连带两个臂都起不来**。
+
+  mode:=arms_neck 是上游预留的第三块（颈部），目前 neck 关节宏是空实现，
+  无实际内容。
+
+  ===========================================================================
+  三种硬件后端（由 xacro 参数选择）
+  ===========================================================================
+
+    use_sim:=true            → mujoco_ros2_control/MujocoSystem（单块，全部关节）
+    use_fake_hardware:=true  → mock_components/GenericSystem（单块）
+    （两者都 false）          → lite_driver/LiteDriverSystem（**两块**，每条 CAN 一条）
+
+  真实硬件总线布局（沿用上游约定）：
+    can_interface_left  (can0) : 左臂 ids 11..17（+ 夹爪 18）
+    can_interface_right (can1) : 右臂 ids 21..27（+ 夹爪 28）
+
+  ⚠️ 与上游的另一个差异 —— 参数名：
+    上游用 torque_limit / current_limit / lower_limit / upper_limit /
+    interface_type / calibration_file。
+    本项目驱动 **不认识** 这些参数（它们属于 bar_robstride）。
+    本项目驱动认识的关节参数是：
+        can_id            必填，1~127，全总线唯一
+        model             必填，RS00 / RS02 / RS05（或 rs-00 写法）
+        max_safe_torque   必填，软件层力矩保护值 N·m（取**额定**扭矩更安全）
+        limit_spd         可选，CSP 速度限制 rad/s（省略则用型号 max_velocity）
+        acc_rad           可选，加速度 rad/s²（省略则不写该参数）
+        direction         可选，±1，安装方向
+        gear_ratio        可选，默认 1.0
+        offset            可选，零位偏置 rad
+        [夹爪安全参数] 见下方「夹爪安全参数」注释块：
+        default_closed_deg / default_open_deg   可选，夹爪默认端点（度）；仅夹爪
+        stroke_min_deg / stroke_max_deg         可选，允许行程窗口（度）；仅夹爪
+        kp_max / kd_max                         可选，MIT 增益上限（>0 才钳位）
+        write_limits_on_activate                可选，activate 后写固件限幅
+    硬件段参数（**驱动真正读的**）：
+        can_interface / calibration_file / enable_on_activate /
+        host_id / rx_timeout_ms / no_feedback_warn_ms / write_firmware_limits
+        （no_feedback_warn_ms：激活后多久仍零帧就逐个关节告警，默认 3000）
+    ⚠️ 下面这些**驱动不读**，写了只是自文档化（详见各 param 旁的注释）：
+        baudrate / control_mode / collision_enabled / limit_spd / acc_rad
+    故下面真实硬件路径只发射本项目驱动认识的参数；上界的 lower/upper_limit
+    仅用于 xacro 层的可读性备注，不写入 URDF（避免驱动报"未知参数"）。
+
+  max_safe_torque 取值（**软件层持续力矩保护**）：
+    取**额定**扭矩而非峰值 —— 峰值只能瞬时承受，持续运行须按额定。
+        RS02 → 7.0 N·m      RS00 → 5.0 N·m      RS05 → 1.8 N·m
+    下面每个关节的 torque_limit 行同时保留**峰值**（上游口径，仅作参考），
+    max_safe_torque 才是真正下发给驱动的保护值。
+
+    ★★★ 驱动如何用它（**口径陷阱，务必看**）★★★
+    CSP 进入时驱动写固件的 limit_cur(0x7018)：
+        limit_cur[Apk] = max_safe_torque[N·m] ÷ kt[N·m/Arms] × √2
+    ⚠️ **那个 ×√2 不能省** —— 规格书里电流栏是**峰值 Apk**，而 kt 是
+       **有效值 N·m/Arms**。漏掉它，实际力矩上限只有预期的 70.7%
+       （实测：写入 3.378 时 left_shoulder_roll 堵转只有 3.54 N·m）。
+    详见 lite_driver/README.md「CSP 力矩保护值配置表」。
+
+    ⚠️⚠️ **下面这些值全部贴着"额定"，没有余量**。而"额定"是在 100rpm、
+       配 **150×150mm 铝散热板**下测得的 —— 本机电机装在关节壳里，没有那块板。
+       所以：**持续堵转（顶着重力不动）会明显发热**。
+       若某关节在特定姿态长期顶不住/发烫，把它调到"刚好够用 + 20~30% 余量"，
+       而不是贴着额定。改这一行即可，无需改代码。
+
+    型号默认值（未配置时的兜底，也即"可写自定义范围"的上界是峰值）：
+        型号      默认(额定)   峰值      可写范围
+        rs-00      5.0 N·m     14 N·m    0 < T ≤ 14
+        rs-01/02   7.0         17        0 < T ≤ 17
+        rs-03      21          60        0 < T ≤ 60
+        rs-04      35          120       0 < T ≤ 120
+        rs-05      1.8         5.5       0 < T ≤ 5.5
+        rs-06      11          36        0 < T ≤ 36
+    超过峰值会被驱动**钳位并告警**。
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!--
+    单个关节：命令接口 5 个（position + MIT 的 4 个），状态接口 3 个。
+
+    ⚠️ 为什么 CSP-only 也声明 5 个命令接口（D1 决策）：
+
+      ros2_control 的 command 接口集合在 **on_configure 时确定，运行中不能改**。
+      驱动始终导出 5 个，故 URDF 也必须声明 5 个 —— 两侧不一致会直接导致
+      硬件加载失败（"导出接口数量与声明不符"）。
+
+      收益：MIT/CSP 切换**无需** deactivate → configure → activate
+      （重启硬件组件会带来力矩中断），只改驱动内部的分派即可。
+
+      ros2_control 的规则是"硬件导出 ⊇ 控制器声明"，所以：
+        · arm_controller 只声明 position       → 合法（子集）
+        · lite_bridge_controller 声明全部 5 个  → 合法（子集）
+
+    ⚠️ velocity/effort/stiffness/damping 在 **CSP 模式下不生效**：
+      CSP 协议层没有力矩指令入口（力矩由电机内部位置环 + limit_cur 决定），
+      速度也不是可指令量（仅由 limit_spd 0x7017 限幅）。
+      驱动仍会导出这些接口（为 MIT 通路预留），但 write() 在 CSP 下只读
+      position —— 写入后 4 个接口不会产生任何 CAN 帧。
+      加载时驱动会为此打出明确的 WARN，不会静默忽略。
+
+    逐关节静态配置只在真实硬件路径发射；mock/sim 插件会忽略未知关节参数，
+    但保持 URDF 干净更好。
+
+    lower_limit / upper_limit 仍作为参数传入：真实硬件路径**不写入 URDF**
+    （本项目驱动不读它们，位置限位由控制器的 URDF <limit> 承担），
+    保留形参是为了让上面的关节表一目了然地记录机械行程。
+  -->
+  <xacro:macro name="lite_joint"
+               params="name can_id model direction
+                       lower_limit upper_limit torque_limit current_limit
+                       use_fake_hardware use_sim interface_type:=joint_position
+                       max_safe_torque:=0 limit_spd:=0 acc_rad:=0
+                       default_closed_deg:=0 default_open_deg:=0
+                       stroke_min_deg:=0 stroke_max_deg:=0
+                       kp_max:=0 kd_max:=0 write_limits_on_activate:=false">
+    <joint name="${name}">
+      <!-- position：CSP 用（写 loc_ref） -->
+      <command_interface name="position"/>
+      <!-- 以下 4 个为 MIT 通路预留。CSP 下驱动导出但不读取（见上）。 -->
+      <command_interface name="velocity"/>
+      <command_interface name="effort"/>
+      <command_interface name="stiffness"/>
+      <command_interface name="damping"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+      <xacro:unless value="${use_sim or use_fake_hardware}">
+        <param name="can_id">${can_id}</param>
+        <param name="model">${model}</param>
+        <param name="max_safe_torque">${max_safe_torque}</param>
+        <!--
+          ⚠️ 下面两个键此前**漏发**，导致驱动里 torque_limit_/current_limit_
+          恒为 0，on_activate 的固件限幅写入被 `> 0.0f` 守卫全部跳过 ——
+          即电机的 limit_cur / limit_torque **从未被本项目设置过**，
+          一直沿用出厂（或上次别的工具写入的）闪存值。
+          这是"电机没上劲 / 顶不住"的一个可能根因：若闪存里的 limit_cur
+          偏小，无论 Kp 调多大都出不了力。
+
+          现在如实下发；配合 hardware param `write_firmware_limits:=true`
+          即可在每次 activate 时（重新）写入固件。
+        -->
+        <param name="torque_limit">${torque_limit}</param>
+        <param name="current_limit">${current_limit}</param>
+        <param name="direction">${direction}</param>
+        <!--
+          `interface_type` 是驱动的一条多态开关：默认 `joint_position`（弧度），
+          `gripper_opening` 则走"归一化开度"通路（关节值单位是**米**，端点由
+          calibration_file 的 closed_position/open_position 给出）。
+
+          ⚠️ 本机夹爪**使用** `gripper_opening`（见上方 lite_*_gripper_joint）。
+             它让"电机转动 0..360°"正确换算成"手指直线位移（米）"。
+             该通路的折算发生在 **raw 空间**（窗口 [closed, open]），
+             因为关节值是米、不能对它加减 2π。
+
+          ⚠️ 历史上这个键曾被 `lite_joint` 宏漏发（宏收了参数却不写出来），
+             导致声明了 gripper_opening 的关节实际被当成弧度关节，单位不自洽。
+             现在如实下发。
+        -->
+        <param name="interface_type">${interface_type}</param>
+        <!--
+          lower_limit / upper_limit：机械行程端点，供**驱动与标定工具**读回。
+
+          · joint_position：**弧度**。用它标定
+                homing_offset = ½[(min − lower) + (max − upper)] × direction
+          · gripper_opening（本机夹爪）：**米**，即手指直线行程。
+            驱动据此把原始位置映射成开度。驱动会校验它们有限且 upper>lower，
+            否则 configure 直接失败。
+
+          ⚠️ 早先这里写着"驱动本身不读这两个参数"，是**错的** ——
+             `LiteDriverSystem::on_configure` 明确读取它们
+             （见 lite_driver_system.cpp 的 joint_lower_/joint_upper_）。
+        -->
+        <param name="lower_limit">${lower_limit}</param>
+        <param name="upper_limit">${upper_limit}</param>
+        <xacro:if value="${limit_spd > 0}">
+          <param name="limit_spd">${limit_spd}</param>
+        </xacro:if>
+        <xacro:if value="${acc_rad > 0}">
+          <param name="acc_rad">${acc_rad}</param>
+        </xacro:if>
+        <!--
+          夹爪安全参数（**逐关节**；非夹爪关节保持默认 0/false = 不启用）。
+
+          ⚠️ 这组参数**默认全 0/false**：驱动见到全 0 时不做任何新增校验/钳位，
+             即"没有配置 = 行为与本次改动之前完全一致"。夹爪（gripper）宏会显式
+             赋真实值：default 0°..330°、行程窗口 325°..335°、kp/kd 上限 20/3、
+             以及 activate 时写固件限幅。
+
+          · default_closed_deg / default_open_deg
+              未标定（calibration_file 里没有该关节的 closed/open）时使用的
+              **名义端点**（度，signed_raw 空间）。0/0 = 保持旧的恒等 0..1 rad。
+          · stroke_min_deg / stroke_max_deg
+              允许的行程窗口（度）。驱动在 **configure（load_calibration）** 时校验
+              `span = |open-closed|`：必须落在窗口内且 < 360°。探针标定的
+              ±100 rad 端点、以及旧机构的 349°/350° 标定都会在这里被拒绝。
+          · kp_max / kd_max
+              MIT 通路 kp/kd 的硬上限（>0 才生效；0 = 不钳位）。
+          · write_limits_on_activate
+              true 时，驱动在 activate 后把 torque_limit(0x700B) /
+              current_limit(0x7018) 写进固件。与硬件段 `write_firmware_limits`
+              取 OR —— 硬件段是"全部关节"的粗开关，这里是"逐关节"精细开关。
+        -->
+        <param name="default_closed_deg">${default_closed_deg}</param>
+        <param name="default_open_deg">${default_open_deg}</param>
+        <param name="stroke_min_deg">${stroke_min_deg}</param>
+        <param name="stroke_max_deg">${stroke_max_deg}</param>
+        <param name="kp_max">${kp_max}</param>
+        <param name="kd_max">${kd_max}</param>
+        <param name="write_limits_on_activate">${str(write_limits_on_activate).lower()}</param>
+      </xacro:unless>
+    </joint>
+  </xacro:macro>
+
+  <!--
+    Per-joint config in a single macro so the combined + per-bus blocks
+    stay in sync. Order and values mirror Lite-Lowlevel-Python's
+    configs/bimanual.yaml verbatim.
+  -->
+  <xacro:macro name="lite_left_arm_joints" params="use_fake_hardware use_sim default_limit_spd default_acc_rad">
+    <xacro:lite_joint name="left_shoulder_pitch" can_id="11" model="rs-02" direction="-1"
+                      lower_limit="-3.141592653589793" upper_limit="0.7853981633974483"
+                      torque_limit="17" max_safe_torque="7.0" current_limit="27"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+    <xacro:lite_joint name="left_shoulder_roll" can_id="12" model="rs-00" direction="-1"
+                      lower_limit="-1.5707963267948966" upper_limit="1.9198621771937625"
+                      torque_limit="14" max_safe_torque="7.0" current_limit="16"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+    <xacro:lite_joint name="left_shoulder_yaw" can_id="13" model="rs-00" direction="1"
+                      lower_limit="-1.5707963267948966" upper_limit="1.5707963267948966"
+                      torque_limit="14" max_safe_torque="2.5" current_limit="16"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+    <xacro:lite_joint name="left_elbow_pitch" can_id="14" model="rs-00" direction="-1"
+                      lower_limit="-2.356194490192345" upper_limit="0.0"
+                      torque_limit="14" max_safe_torque="4.0" current_limit="16"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+    <xacro:lite_joint name="left_wrist_yaw" can_id="15" model="rs-05" direction="1"
+                      lower_limit="-1.5707963267948966" upper_limit="1.5707963267948966"
+                      torque_limit="4.0" max_safe_torque="1.5" current_limit="14"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+    <xacro:lite_joint name="left_wrist_roll" can_id="16" model="rs-05" direction="-1"
+                      lower_limit="-0.6981317007977318" upper_limit="0.6981317007977318"
+                      torque_limit="4.0" max_safe_torque="1.8" current_limit="14"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+    <xacro:lite_joint name="left_wrist_pitch" can_id="17" model="rs-05" direction="-1"
+                      lower_limit="-0.7853981633974483" upper_limit="0.7853981633974483"
+                      torque_limit="4.0" max_safe_torque="1.8" current_limit="14"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+  </xacro:macro>
+
+  <xacro:macro name="lite_right_arm_joints" params="use_fake_hardware use_sim default_limit_spd default_acc_rad">
+    <xacro:lite_joint name="right_shoulder_pitch" can_id="21" model="rs-02" direction="1"
+                      lower_limit="-3.141592653589793" upper_limit="0.7853981633974483"
+                      torque_limit="17" max_safe_torque="7.0" current_limit="27"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+    <xacro:lite_joint name="right_shoulder_roll" can_id="22" model="rs-00" direction="-1"
+                      lower_limit="-1.9198621771937625" upper_limit="1.5707963267948966"
+                      torque_limit="14" max_safe_torque="7.0" current_limit="16"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+    <xacro:lite_joint name="right_shoulder_yaw" can_id="23" model="rs-00" direction="1"
+                      lower_limit="-1.5707963267948966" upper_limit="1.5707963267948966"
+                      torque_limit="14" max_safe_torque="2.5" current_limit="16"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+    <xacro:lite_joint name="right_elbow_pitch" can_id="24" model="rs-00" direction="-1"
+                      lower_limit="0.0" upper_limit="2.356194490192345"
+                      torque_limit="14" max_safe_torque="4.0" current_limit="16"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+    <xacro:lite_joint name="right_wrist_yaw" can_id="25" model="rs-05" direction="1"
+                      lower_limit="-1.5707963267948966" upper_limit="1.5707963267948966"
+                      torque_limit="4.0" max_safe_torque="1.5" current_limit="14"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+    <xacro:lite_joint name="right_wrist_roll" can_id="26" model="rs-05" direction="1"
+                      lower_limit="-0.6981317007977318" upper_limit="0.6981317007977318"
+                      torque_limit="4.0" max_safe_torque="1.8" current_limit="14"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+    <xacro:lite_joint name="right_wrist_pitch" can_id="27" model="rs-05" direction="-1"
+                      lower_limit="-0.7853981633974483" upper_limit="0.7853981633974483"
+                      torque_limit="4.0" max_safe_torque="1.8" current_limit="14"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"/>
+  </xacro:macro>
+
+  <!--
+    Gripper joint block (mode=arms_grippers only). Defaults assume one
+    Robstride-style actuator per hand on the same CAN bus as its arm:
+    left_gripper id 18, right_gripper id 28.
+
+    ⚠️ 夹爪是**直线（prismatic，米）**关节，电机是**转动**的：
+        · URDF 运动学里是 prismatic [0, 0.047] 米 —— 手指走直线，不转
+        · 电机转 0..360°，经传动变成手指位移
+        · 两者的换算由 `interface_type=gripper_opening` 负责，端点
+          `closed_position`/`open_position`（rad，direction 已应用）由
+          lite_calibration 标定产出
+        · direction = -1 只决定 signed_raw 的符号，最终会被标定吸收
+          （标定出来的 closed/open 已是 direction 应用后的值）
+
+    ⚠️ 多圈折算对夹爪在 **raw 空间**做（窗口 [closed, open]），因为关节值是
+       米、不能对它加减 2π。窗宽必须 < 2π 折算才唯一 —— 电机整圈是 2π，
+       所以夹爪实际用到的行程要**严格窄于一整圈**（例如 330° = 5.760 rad）。
+       见 lite_driver_system.cpp 的 fold_gripper_raw()。
+
+    ⚠️ 330° 机构（当前机构）的安全参数（逐关节 <param>，仅真机路径发射）：
+       · torque_limit   = 0.5 N·m   （MIT 固件 limit_torque，写入需开关）
+       · max_safe_torque= 0.5 N·m   （CSP 折算 limit_cur 用）
+       · 默认端点 0°..330°，允许行程窗口 325°..335°：
+         换 330° 机构后**必须重标**；旧的 349°/350° 标定会被驱动在 activate
+         时拒绝（span 超出窗口），驱动不会带着错端点跑。
+       · kp_max / kd_max = 20 / 3：MIT 增益硬上限（超过会被驱动钳位并告警）
+       · write_limits_on_activate = true：activate 后把上面两个固件限幅写进去
+  -->
+  <xacro:macro name="lite_left_gripper_joint" params="use_fake_hardware use_sim default_limit_spd default_acc_rad">
+    <xacro:lite_joint name="left_gripper" can_id="18" model="rs-05" direction="-1"
+                      lower_limit="0.0" upper_limit="0.047"
+                      torque_limit="0.5" max_safe_torque="0.5" current_limit="14"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}"
+                      limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"
+                      interface_type="gripper_opening"
+                      default_closed_deg="0" default_open_deg="330"
+                      stroke_min_deg="325" stroke_max_deg="335"
+                      kp_max="20" kd_max="3" write_limits_on_activate="true"/>
+  </xacro:macro>
+
+  <xacro:macro name="lite_right_gripper_joint" params="use_fake_hardware use_sim default_limit_spd default_acc_rad">
+    <xacro:lite_joint name="right_gripper" can_id="28" model="rs-05" direction="-1"
+                      lower_limit="0.0" upper_limit="0.047"
+                      torque_limit="0.5" max_safe_torque="0.5" current_limit="14"
+                      use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}"
+                      limit_spd="${default_limit_spd}" acc_rad="${default_acc_rad}"
+                      interface_type="gripper_opening"
+                      default_closed_deg="0" default_open_deg="330"
+                      stroke_min_deg="325" stroke_max_deg="335"
+                      kp_max="20" kd_max="3" write_limits_on_activate="true"/>
+  </xacro:macro>
+
+  <!--
+    Neck joint block (mode=arms_neck only). Stub today — populate with
+    the three neck joints (yaw / roll / pitch) when the neck CAN ids,
+    model codes, and mechanical limits are confirmed on silicon. CAN
+    ids 31..33 are reserved by convention; the bus assignment is in
+    bar_bringup_lite/launch/real.launch.py (today shared with the left
+    arm interface; adds a third `buses.can_interface_neck` entry in
+    lite_hardware.yaml when separated).
+  -->
+  <xacro:macro name="lite_neck_joints" params="use_fake_hardware use_sim">
+    <!-- TODO(R-E5): real neck joint declarations land here. -->
+  </xacro:macro>
+
+  <!--
+    Combined-bus single-block layout for sim and mock backends. Real CAN
+    bringup uses the per-bus blocks below; we keep this branch because the
+    upstream MujocoSystem and mock_components want one ros2_control instance
+    that owns every joint.
+  -->
+  <xacro:macro name="lite_ros2_control_combined"
+               params="name mode use_fake_hardware use_sim default_limit_spd default_acc_rad">
+    <ros2_control name="${name}" type="system">
+      <hardware>
+        <xacro:if value="${use_sim}">
+          <plugin>mujoco_ros2_control/MujocoSystem</plugin>
+        </xacro:if>
+        <xacro:unless value="${use_sim}">
+          <plugin>mock_components/GenericSystem</plugin>
+        </xacro:unless>
+      </hardware>
+      <xacro:lite_left_arm_joints  use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" default_limit_spd="${default_limit_spd}" default_acc_rad="${default_acc_rad}"/>
+      <xacro:lite_right_arm_joints use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" default_limit_spd="${default_limit_spd}" default_acc_rad="${default_acc_rad}"/>
+      <!-- Sim and mock hardware expose the same arms+grippers joint set. -->
+      <xacro:if value="${mode == 'arms_grippers'}">
+        <xacro:lite_left_gripper_joint  use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" default_limit_spd="${default_limit_spd}" default_acc_rad="${default_acc_rad}"/>
+        <xacro:lite_right_gripper_joint use_fake_hardware="${use_fake_hardware}" use_sim="${use_sim}" default_limit_spd="${default_limit_spd}" default_acc_rad="${default_acc_rad}"/>
+      </xacro:if>
+    </ros2_control>
+  </xacro:macro>
+
+  <!--
+    Real-hardware: two ros2_control blocks, one per physical CAN bus. The
+    controller_manager runs both plugin instances concurrently and exposes
+    a single flat joint list to controllers — they don't see the split.
+
+    calibration_file is a hardware-level param (same value on both blocks)
+    pointing at a YAML dict. Arm joints use homing_offset; gripper joints
+    use gripper_opening endpoints. The plugin ignores a missing file
+    (identity mapping, direction still applies). See AGENTS.md
+    "Hardware components".
+  -->
+  <!--
+    Macro for one Robstride bus. `side` selects which arm's joint block
+    is emitted; the hardware-component name and per-side joint macro
+    are derived from it. Adding the neck bus when those actuators land
+    can be a parallel `side="neck"` branch (plus a matching joint
+    macro). Keeps the two arm blocks from drifting apart silently.
+  -->
+  <xacro:macro name="lite_robstride_bus"
+               params="side mode can_interface calibration_file collision_enabled
+                       default_limit_spd default_acc_rad enable_on_activate
+                       control_mode:=mit write_firmware_limits:=false">
+    <xacro:if value="${side == 'left'}">
+      <ros2_control name="LiteLeftArm" type="system">
+        <hardware>
+          <plugin>lite_driver/LiteDriverSystem</plugin>
+          <param name="can_interface">${can_interface}</param>
+          <param name="baudrate">1000000</param>
+          <!--
+            control_mode —— 轴 1 协议选择：**mit（默认）/ csp**。
+            ✅ lite_driver **已读取**这个参数（lite_driver_system.cpp）。
+            ⚠️ 默认 **mit**（launch 的 control_mode 参数，默认 mit）：MIT 是本项目唯一在真机上验证过的路径。
+               要启用 CSP 请显式改成 csp，并注意三条硬约束：
+                 · CSP 没有"松劲"（位置环始终出力），且**绝不能**配
+                   zero_torque_controller（它写全 0 = 命令电机奔向零点）；
+                 · 进入/退出 CSP 需先停机 → 力矩中断；
+                 · 力矩上限只由 limit_cur / limit_torque 决定。
+               详见 docs/CSP_可行性与实施方案.md。
+          -->
+          <param name="control_mode">${control_mode}</param>
+          <!-- 标定文件：提供每关节 homing_offset（机械零点偏置）。
+               空串 = 恒等标定（homing_offset 全 0），行为与加此功能前一致。
+               转换公式：关节角 = direction × (raw_mechPos − homing_offset)
+               由标定工具 lite_calibration 生成。 -->
+          <param name="calibration_file">${calibration_file}</param>
+          <!-- 碰撞/堵转保护：CSP 专属能力（比较目标位置与实际位置）。
+               默认关闭 —— 上游记录该保护与 CSP 控制链存在未查清的相互
+               干扰（冻结标志逐拍翻转），查清前先保证位置控制可用。 -->
+          <param name="collision_enabled">${collision_enabled}</param>
+          <!-- 标定专用调试开关（默认 true）。
+               置 false 时 on_activate 不发使能帧，电机保持自由可手扳，
+               用于标定扫行程。⚠️ 此时读不到姿态，仅标定用。
+               转成字符串：xacro 的 bool 参数需显式转文字。 -->
+          <param name="enable_on_activate">${str(enable_on_activate).lower()}</param>
+          <!--
+            固件限幅写入总开关（**默认 false = 与之前完全一致**）。
+
+            驱动在 activate 后把每关节的 torque_limit(0x700B) /
+            current_limit(0x7018) 写进电机固件 —— 但本开关之前**从未发射**，
+            所以固件里的 limit_torque/limit_cur 一直沿用出厂值。
+            打开本开关（launch 的 `write_firmware_limits:=true`）后，全部关节
+            每次 activate 都会被（重新）写入。
+
+            ⚠️ 与逐关节 `write_limits_on_activate` 是 **OR** 关系：夹爪自己
+               已置 true（只影响夹爪），本开关是"全部关节"的粗开关。
+            ⚠️ 写固件是**掉电保持**的：打开一次后，即使以后传 false，电机里
+               仍是上次写入的值（只会不再覆盖）。改限幅值要重新打开一次。
+          -->
+          <param name="write_firmware_limits">${str(write_firmware_limits).lower()}</param>
+        </hardware>
+        <xacro:lite_left_arm_joints use_fake_hardware="false" use_sim="false" default_limit_spd="${default_limit_spd}" default_acc_rad="${default_acc_rad}"/>
+        <xacro:if value="${mode == 'arms_grippers'}">
+          <xacro:lite_left_gripper_joint use_fake_hardware="false" use_sim="false" default_limit_spd="${default_limit_spd}" default_acc_rad="${default_acc_rad}"/>
+        </xacro:if>
+      </ros2_control>
+    </xacro:if>
+    <xacro:if value="${side == 'right'}">
+      <ros2_control name="LiteRightArm" type="system">
+        <hardware>
+          <plugin>lite_driver/LiteDriverSystem</plugin>
+          <param name="can_interface">${can_interface}</param>
+          <param name="baudrate">1000000</param>
+          <!--
+            control_mode —— 轴 1 协议选择：**mit（默认）/ csp**。
+            ✅ lite_driver **已读取**这个参数（lite_driver_system.cpp）。
+            ⚠️ 默认 **mit**（launch 的 control_mode 参数，默认 mit）：MIT 是本项目唯一在真机上验证过的路径。
+               要启用 CSP 请显式改成 csp，并注意三条硬约束：
+                 · CSP 没有"松劲"（位置环始终出力），且**绝不能**配
+                   zero_torque_controller（它写全 0 = 命令电机奔向零点）；
+                 · 进入/退出 CSP 需先停机 → 力矩中断；
+                 · 力矩上限只由 limit_cur / limit_torque 决定。
+               详见 docs/CSP_可行性与实施方案.md。
+          -->
+          <param name="control_mode">${control_mode}</param>
+          <!-- 标定文件：提供每关节 homing_offset（机械零点偏置）。
+               空串 = 恒等标定（homing_offset 全 0），行为与加此功能前一致。
+               转换公式：关节角 = direction × (raw_mechPos − homing_offset)
+               由标定工具 lite_calibration 生成。 -->
+          <param name="calibration_file">${calibration_file}</param>
+          <!-- 碰撞/堵转保护：CSP 专属能力（比较目标位置与实际位置）。
+               默认关闭 —— 上游记录该保护与 CSP 控制链存在未查清的相互
+               干扰（冻结标志逐拍翻转），查清前先保证位置控制可用。 -->
+          <param name="collision_enabled">${collision_enabled}</param>
+          <!-- 标定专用调试开关（默认 true）。
+               置 false 时 on_activate 不发使能帧，电机保持自由可手扳，
+               用于标定扫行程。⚠️ 此时读不到姿态，仅标定用。
+               转成字符串：xacro 的 bool 参数需显式转文字。 -->
+          <param name="enable_on_activate">${str(enable_on_activate).lower()}</param>
+          <!-- 固件限幅写入总开关（默认 false；语义见左侧 LiteLeftArm 的同名注释）。 -->
+          <param name="write_firmware_limits">${str(write_firmware_limits).lower()}</param>
+        </hardware>
+        <xacro:lite_right_arm_joints use_fake_hardware="false" use_sim="false" default_limit_spd="${default_limit_spd}" default_acc_rad="${default_acc_rad}"/>
+        <xacro:if value="${mode == 'arms_grippers'}">
+          <xacro:lite_right_gripper_joint use_fake_hardware="false" use_sim="false" default_limit_spd="${default_limit_spd}" default_acc_rad="${default_acc_rad}"/>
+        </xacro:if>
+      </ros2_control>
+    </xacro:if>
+  </xacro:macro>
+
+  <xacro:macro name="lite_ros2_control_real"
+               params="mode can_interface_left can_interface_right calibration_file collision_enabled
+                       default_limit_spd default_acc_rad enable_on_activate control_mode:=mit
+                       write_firmware_limits:=false">
+    <xacro:lite_robstride_bus side="left"
+                              mode="${mode}"
+                              can_interface="${can_interface_left}"
+                              calibration_file="${calibration_file}"
+                              collision_enabled="${collision_enabled}"
+                              enable_on_activate="${enable_on_activate}"
+                              control_mode="${control_mode}"
+                              write_firmware_limits="${write_firmware_limits}"
+                              default_limit_spd="${default_limit_spd}"
+                              default_acc_rad="${default_acc_rad}"/>
+    <xacro:lite_robstride_bus side="right"
+                              mode="${mode}"
+                              can_interface="${can_interface_right}"
+                              calibration_file="${calibration_file}"
+                              collision_enabled="${collision_enabled}"
+                              enable_on_activate="${enable_on_activate}"
+                              control_mode="${control_mode}"
+                              write_firmware_limits="${write_firmware_limits}"
+                              default_limit_spd="${default_limit_spd}"
+                              default_acc_rad="${default_acc_rad}"/>
+    <!--
+      mode=arms_neck adds a third <ros2_control> block for the neck bus.
+      mode=arms (default) skips it — physical Lite did not have neck
+      actuators on the bus during initial bringup. The neck joint macro
+      (lite_neck_joints) is itself a stub for now; populate it with the
+      three neck joints when their CAN ids + URDF kinematics land.
+
+      A separate can_interface for the neck would be a follow-up
+      (lite_hardware.yaml's `buses:` gains a can_interface_neck key);
+      today the neck lives on can_interface_left by convention until
+      silicon proves otherwise.
+    -->
+    <xacro:if value="${mode == 'arms_neck'}">
+      <ros2_control name="LiteNeck" type="system">
+        <hardware>
+          <plugin>lite_driver/LiteDriverSystem</plugin>
+          <param name="can_interface">${can_interface_left}</param>
+          <param name="baudrate">1000000</param>
+          <!-- control_mode 同上：默认 mit；由 launch 的 control_mode 参数传入。
+               ⚠️ neck 目前只是 stub、未在真机验证，保持与两臂一致。 -->
+          <param name="control_mode">${control_mode}</param>
+          <param name="calibration_file">${calibration_file}</param>
+          <param name="collision_enabled">${collision_enabled}</param>
+          <!-- 标定专用调试开关（默认 true）。
+               置 false 时 on_activate 不发使能帧，电机保持自由可手扳，
+               用于标定扫行程。⚠️ 此时读不到姿态，仅标定用。
+               转成字符串：xacro 的 bool 参数需显式转文字。 -->
+          <param name="enable_on_activate">${str(enable_on_activate).lower()}</param>
+        </hardware>
+        <xacro:lite_neck_joints use_fake_hardware="false" use_sim="false" default_limit_spd="${default_limit_spd}" default_acc_rad="${default_acc_rad}"/>
+      </ros2_control>
+    </xacro:if>
+  </xacro:macro>
+
+  <!--
+    Top-level dispatch — picks the combined-bus block for sim/mock or the
+    two real-hardware blocks. calibration_file is only consumed on the real
+    path; pass-through is harmless for sim/mock.
+  -->
+  <xacro:macro name="lite_ros2_control"
+               params="name use_fake_hardware use_sim mode
+                       can_interface_left can_interface_right
+                       calibration_file collision_enabled:=false
+                       default_limit_spd:=2.0 default_acc_rad:=10.0
+                       enable_on_activate:=true control_mode:=mit
+                       write_firmware_limits:=false">
+    <xacro:if value="${use_sim or use_fake_hardware}">
+      <xacro:lite_ros2_control_combined
+        name="${name}"
+        mode="${mode}"
+        use_fake_hardware="${use_fake_hardware}"
+        use_sim="${use_sim}"
+        default_limit_spd="${default_limit_spd}"
+        default_acc_rad="${default_acc_rad}"/>
+    </xacro:if>
+    <xacro:unless value="${use_sim or use_fake_hardware}">
+      <xacro:lite_ros2_control_real
+        mode="${mode}"
+        can_interface_left="${can_interface_left}"
+        can_interface_right="${can_interface_right}"
+        calibration_file="${calibration_file}"
+        collision_enabled="${collision_enabled}"
+        default_limit_spd="${default_limit_spd}"
+        default_acc_rad="${default_acc_rad}"
+        enable_on_activate="${enable_on_activate}"
+        control_mode="${control_mode}"
+        write_firmware_limits="${write_firmware_limits}"/>
+    </xacro:unless>
+  </xacro:macro>
+
+</robot>

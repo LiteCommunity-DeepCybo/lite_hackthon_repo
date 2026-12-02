@@ -1,0 +1,144 @@
+#!/usr/bin/env bash
+# =============================================================================
+# build.sh —— 构建工作区，并接上 pinocchio 兼容层
+# =============================================================================
+# 三步：
+#   1. colcon build --base-paths src（PATH 前置 /usr/bin:/bin，避开 conda 等干扰）
+#   2. ./tools/setup_pinocchio_compat.sh（把 4.0.0 的 SONAME 软链进 install/）
+#   3. 校验 install/setup.bash 可用
+#
+# 注意：脚本无法修改你当前终端的变量，所以最后一步「source install/setup.bash」
+# 只做校验并打印提示，真正加载需要你在自己的终端里执行。
+#
+# 用法：
+#     ./tools/build.sh                       # Release 构建（推荐）
+#     ./tools/build.sh --debug               # Debug 构建
+#     ./tools/build.sh --clean               # 先删 build/ install/ 再全量构建
+#     ./tools/build.sh --packages-select lite_bridge   # 其余参数透传给 colcon
+# =============================================================================
+set -uo pipefail
+
+WORKSPACE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+ROS_SETUP=/opt/ros/jazzy/setup.bash
+
+BUILD_TYPE="Release"
+CLEAN=0
+PASSTHRU=()
+
+usage() {
+  awk 'NR == 1 { next } /^[^#]/ { exit } !/^# =+$/ { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"
+}
+
+while (( $# )); do
+  case "$1" in
+    --debug)  BUILD_TYPE="Debug" ;;
+    --clean)  CLEAN=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *)        PASSTHRU+=("$1") ;;
+  esac
+  shift
+done
+
+quiet_source() {
+  set +u
+  # shellcheck disable=SC1090
+  [[ -f "$1" ]] && source "$1" >/dev/null 2>&1
+  set -u
+}
+
+cd "$WORKSPACE" || { echo "✗ 进不去 $WORKSPACE" >&2; exit 1; }
+
+# 与 README 一致：把系统目录放在最前，避免 conda / 自编译工具链抢同名命令
+export PATH="/usr/bin:/bin:$PATH"
+
+echo "============================================================"
+echo " 构建工作区"
+echo "   路径     : $WORKSPACE"
+echo "   构建类型 : $BUILD_TYPE"
+[[ "$CLEAN" -eq 1 ]] && echo "   模式     : --clean（先删 build/ install/）"
+echo "============================================================"
+
+# ---------------------------------------------------------------------------
+# 0) 前置
+# ---------------------------------------------------------------------------
+[[ -f "$ROS_SETUP" ]] || { echo "✗ 找不到 $ROS_SETUP —— 先装 ROS 2 Jazzy" >&2; exit 1; }
+quiet_source "$ROS_SETUP"
+command -v colcon >/dev/null 2>&1 || { echo "✗ 找不到 colcon —— 先跑 ./tools/install_deps.sh" >&2; exit 1; }
+
+if [[ "$CLEAN" -eq 1 ]]; then
+  echo
+  echo "== 清理 build/ install/ =="
+  [[ -d build   ]] && rm -rf build   && echo "   已删 build/"
+  [[ -d install ]] && rm -rf install && echo "   已删 install/"
+fi
+
+# ---------------------------------------------------------------------------
+# 1) colcon build
+# ---------------------------------------------------------------------------
+echo
+echo "== 1/3 colcon build =="
+colcon build \
+  --base-paths src \
+  --event-handlers console_cohesion+ \
+  --cmake-args "-DCMAKE_BUILD_TYPE=$BUILD_TYPE" \
+  "${PASSTHRU[@]+"${PASSTHRU[@]}"}"
+RC=$?
+
+if [[ "$RC" -ne 0 ]]; then
+  echo
+  echo "✗ 构建失败（退出码 $RC）。常见原因："
+  echo "   · 依赖没装齐      → ./tools/check_deps.sh"
+  echo "   · 残留的旧构建缓存 → ./tools/build.sh --clean"
+  echo "   · 多个工作空间叠加 → 确认新终端只 source 这一个 install/setup.bash"
+  exit "$RC"
+fi
+
+# ---------------------------------------------------------------------------
+# 2) pinocchio 兼容层
+# ---------------------------------------------------------------------------
+echo
+echo "== 2/3 pinocchio 兼容层 =="
+if [[ -x "$WORKSPACE/tools/setup_pinocchio_compat.sh" ]]; then
+  if ! "$WORKSPACE/tools/setup_pinocchio_compat.sh"; then
+    echo
+    echo "✗ 兼容层建立失败 —— 预编译库会找不到 libpinocchio_*.so.4.0.0。" >&2
+    echo "  先确认 third_party/pinocchio-4.0.0 存在（./tools/check_deps.sh 会检查）。" >&2
+    exit 1
+  fi
+else
+  echo "✗ 找不到 tools/setup_pinocchio_compat.sh" >&2
+  exit 1
+fi
+
+# ---------------------------------------------------------------------------
+# 3) 校验 install/setup.bash
+# ---------------------------------------------------------------------------
+echo
+echo "== 3/3 校验 install/setup.bash =="
+if [[ ! -f install/setup.bash ]]; then
+  echo "✗ 没生成 install/setup.bash" >&2
+  exit 1
+fi
+if (
+  set +u
+  # shellcheck disable=SC1091
+  source install/setup.bash >/dev/null 2>&1
+  ros2 pkg prefix lite_move_controller >/dev/null 2>&1
+); then
+  echo "   ✓ install/setup.bash 可用"
+else
+  echo "✗ install/setup.bash 载入后找不到 lite_move_controller" >&2
+  exit 1
+fi
+
+echo
+echo "============================================================"
+echo " ✓ 构建完成。"
+echo
+echo " 当前终端还要自己执行一次（会一并配好 DDS 域与 ROS_HOME）："
+echo "     source $WORKSPACE/tools/env.sh"
+echo "   还没选过域就先跑：./tools/select_domain.sh"
+echo
+echo " 下一步："
+echo "     ./tools/check_build.sh      # 构建结果自检"
+echo "============================================================"

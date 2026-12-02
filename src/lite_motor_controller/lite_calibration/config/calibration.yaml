@@ -1,0 +1,68 @@
+left_shoulder_pitch:
+  id: 11
+  direction: -1
+  homing_offset: 5.311990034996612
+left_shoulder_roll:
+  id: 12
+  direction: -1
+  homing_offset: -1.5596852796448368
+left_shoulder_yaw:
+  id: 13
+  direction: 1
+  homing_offset: -0.24659493713287528
+left_elbow_pitch:
+  id: 14
+  direction: -1
+  homing_offset: -0.08376030402515935
+left_wrist_yaw:
+  id: 15
+  direction: 1
+  homing_offset: 1.0732440615339869
+left_wrist_roll:
+  id: 16
+  direction: -1
+  homing_offset: -0.009779425967167354
+left_wrist_pitch:
+  id: 17
+  direction: -1
+  homing_offset: -0.15033470506389945
+left_gripper:
+  id: 18
+  direction: -1
+  interface_type: gripper_opening
+  closed_position: -2.909283348506989
+  open_position: 2.850303183074298
+right_shoulder_pitch:
+  id: 21
+  direction: 1
+  homing_offset: 2.0475073889223467
+right_shoulder_roll:
+  id: 22
+  direction: -1
+  homing_offset: 2.6216158876089635
+right_shoulder_yaw:
+  id: 23
+  direction: 1
+  homing_offset: 6.507153337172742
+right_elbow_pitch:
+  id: 24
+  direction: -1
+  homing_offset: 0.11041403362194685
+right_wrist_yaw:
+  id: 25
+  direction: 1
+  homing_offset: 1.3673938543503412
+right_wrist_roll:
+  id: 26
+  direction: 1
+  homing_offset: 6.204566392541578
+right_wrist_pitch:
+  id: 27
+  direction: -1
+  homing_offset: 0.02070937263635292
+right_gripper:
+  id: 28
+  direction: -1
+  interface_type: gripper_opening
+  closed_position: -0.12617377032148624
+  open_position: 5.633412761259801

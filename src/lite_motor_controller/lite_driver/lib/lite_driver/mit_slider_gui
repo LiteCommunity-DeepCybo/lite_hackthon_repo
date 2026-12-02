@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+r"""
+Standalone Qt slider GUI for MIT-mode actuator debug.
+
+Publishes a Float64MultiArray to <command-topic> with the 5 MIT fields in
+the order [position, velocity, effort, stiffness, damping]. Designed to
+feed forward_command_controller/MultiInterfaceForwardCommandController
+configured with the matching interface_names list.
+
+Built on python_qt_binding (same Qt-binding shim rqt uses) so the visual
+style matches rqt_reconfigure. Replaces an earlier rqt-driven prototype
+that hit a known issue in rqt's parameter polling.
+
+Usage:
+  ros2 run lite_driver mit_slider_gui
+  ros2 run lite_driver mit_slider_gui --joint actuator_1 \
+      --command-topic /forward_mit_controller/commands \
+      --position-range -3.14 3.14 --kp-range 0 10
+  (or, inside `pixi shell`:
+   ros2 run lite_driver mit_slider_gui)
+"""
+
+import argparse
+import signal as os_signal
+import sys
+
+from python_qt_binding.QtCore import Qt, QTimer, Signal
+from python_qt_binding.QtGui import QFont
+from python_qt_binding.QtWidgets import (
+    QApplication, QDoubleSpinBox, QFrame, QGroupBox, QHBoxLayout, QLabel,
+    QMainWindow, QPushButton, QSlider, QVBoxLayout, QWidget,
+)
+
+import rclpy
+from rclpy.node import Node
+from rclpy.utilities import remove_ros_args
+from sensor_msgs.msg import JointState
+from std_msgs.msg import Float64MultiArray
+
+
+# QSlider is integer-only; map [lo, hi] floats onto this many ticks.
+_SLIDER_TICKS = 10000
+
+
+class SliderRow(QWidget):
+    """One labelled slider + spinbox row, modelled on rqt_reconfigure."""
+
+    valueChanged = Signal(float)
+
+    def __init__(self, label: str, lo: float, hi: float, initial: float,
+                 parent: QWidget = None) -> None:
+        super().__init__(parent)
+        self._lo = lo
+        self._hi = hi
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(2, 2, 2, 2)
+
+        self._label = QLabel(label, self)
+        self._label.setMinimumWidth(140)
+        layout.addWidget(self._label)
+
+        self._slider = QSlider(Qt.Horizontal, self)
+        self._slider.setRange(0, _SLIDER_TICKS)
+        self._slider.setToolTip(f'range: [{lo:+.3f}, {hi:+.3f}]')
+        self._slider.valueChanged.connect(self._on_slider)
+        layout.addWidget(self._slider, stretch=1)
+
+        self._spinbox = QDoubleSpinBox(self)
+        self._spinbox.setRange(lo, hi)
+        self._spinbox.setDecimals(3)
+        self._spinbox.setSingleStep(max(1e-3, (hi - lo) / 200.0))
+        self._spinbox.setMinimumWidth(100)
+        self._spinbox.setKeyboardTracking(False)
+        self._spinbox.valueChanged.connect(self._on_spinbox)
+        layout.addWidget(self._spinbox)
+
+        self.set_value(initial)
+
+    # ----- internal sync between slider <-> spinbox ------------------------
+
+    def _slider_to_float(self, sv: int) -> float:
+        return self._lo + (sv / _SLIDER_TICKS) * (self._hi - self._lo)
+
+    def _float_to_slider(self, fv: float) -> int:
+        span = max(1e-9, self._hi - self._lo)
+        return max(0, min(_SLIDER_TICKS,
+                          int(round((fv - self._lo) / span * _SLIDER_TICKS))))
+
+    def _on_slider(self, sv: int) -> None:
+        fv = self._slider_to_float(sv)
+        self._spinbox.blockSignals(True)
+        self._spinbox.setValue(fv)
+        self._spinbox.blockSignals(False)
+        self.valueChanged.emit(fv)
+
+    def _on_spinbox(self, fv: float) -> None:
+        self._slider.blockSignals(True)
+        self._slider.setValue(self._float_to_slider(fv))
+        self._slider.blockSignals(False)
+        self.valueChanged.emit(fv)
+
+    # ----- public API ------------------------------------------------------
+
+    def value(self) -> float:
+        return self._spinbox.value()
+
+    def set_value(self, v: float) -> None:
+        v = max(self._lo, min(self._hi, v))
+        self._spinbox.blockSignals(True)
+        self._slider.blockSignals(True)
+        self._spinbox.setValue(v)
+        self._slider.setValue(self._float_to_slider(v))
+        self._spinbox.blockSignals(False)
+        self._slider.blockSignals(False)
+
+
+class SliderGUI(QMainWindow):
+    """Main window with 5 MIT sliders + measured-state readout + buttons."""
+
+    _FIELDS = [
+        'position (rad)',
+        'velocity (rad/s)',
+        'effort (Nm)',
+        'kp (stiffness)',
+        'kd (damping)',
+    ]
+
+    def __init__(self, args: argparse.Namespace, node: Node) -> None:
+        super().__init__()
+        self._args = args
+        self._node = node
+        self._dirty = False
+        self._measured: tuple[float, float, float] | None = None
+
+        self._cmd_pub = node.create_publisher(
+            Float64MultiArray, args.command_topic, 10)
+        self._state_sub = node.create_subscription(
+            JointState, args.state_topic, self._on_state, 10)
+
+        self._build_ui()
+
+        # rclpy spin tick on the Qt main thread — keeps all callback work
+        # single-threaded so we don't need locks for self._measured.
+        self._spin_timer = QTimer(self)
+        self._spin_timer.timeout.connect(self._spin_once)
+        self._spin_timer.start(10)  # 100 Hz
+
+        # Publish tick — coalesces slider moves into at most 30 publishes/sec.
+        self._pub_timer = QTimer(self)
+        self._pub_timer.timeout.connect(self._publish_if_dirty)
+        self._pub_timer.start(33)
+
+    # ----- UI construction --------------------------------------------------
+
+    def _build_ui(self) -> None:
+        self.setWindowTitle(
+            f'MIT Slider — {self._args.joint}  →  {self._args.command_topic}')
+        self.resize(720, 360)
+
+        central = QWidget(self)
+        self.setCentralWidget(central)
+        outer = QVBoxLayout(central)
+        outer.setContentsMargins(8, 8, 8, 8)
+        outer.setSpacing(8)
+
+        group = QGroupBox(f'Joint: {self._args.joint}', central)
+        group_layout = QVBoxLayout(group)
+        group_layout.setSpacing(2)
+
+        ranges = [
+            self._args.position_range, self._args.velocity_range,
+            self._args.effort_range, self._args.kp_range, self._args.kd_range,
+        ]
+        initials = [
+            0.0, 0.0, 0.0, self._args.default_kp, self._args.default_kd,
+        ]
+
+        self._rows: list[SliderRow] = []
+        for label, (lo, hi), init in zip(self._FIELDS, ranges, initials):
+            row = SliderRow(label, lo, hi, init, parent=group)
+            row.valueChanged.connect(self._mark_dirty)
+            group_layout.addWidget(row)
+            self._rows.append(row)
+        outer.addWidget(group)
+
+        # Measured readout
+        self._measured_lbl = QLabel(
+            'measured: (waiting for /joint_states)', central)
+        mono = QFont('Monospace')
+        mono.setStyleHint(QFont.TypeWriter)
+        self._measured_lbl.setFont(mono)
+        self._measured_lbl.setFrameStyle(QFrame.StyledPanel | QFrame.Sunken)
+        self._measured_lbl.setMargin(6)
+        outer.addWidget(self._measured_lbl)
+
+        # Action buttons
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(6)
+
+        snap_btn = QPushButton('Snap position to measured', central)
+        snap_btn.clicked.connect(self._snap_position)
+        btn_row.addWidget(snap_btn)
+
+        zero_ff_btn = QPushButton('Zero vel/eff', central)
+        zero_ff_btn.clicked.connect(self._zero_feedforward)
+        btn_row.addWidget(zero_ff_btn)
+
+        zero_g_btn = QPushButton('Gains → 0', central)
+        zero_g_btn.clicked.connect(self._zero_gains)
+        btn_row.addWidget(zero_g_btn)
+
+        btn_row.addStretch(1)
+
+        send_btn = QPushButton('Send once', central)
+        send_btn.clicked.connect(self._publish_now)
+        btn_row.addWidget(send_btn)
+        outer.addLayout(btn_row)
+
+    # ----- ROS plumbing ----------------------------------------------------
+
+    def _spin_once(self) -> None:
+        rclpy.spin_once(self._node, timeout_sec=0.0)
+
+    def _on_state(self, msg: JointState) -> None:
+        try:
+            idx = msg.name.index(self._args.joint)
+        except ValueError:
+            return
+        pos = msg.position[idx] if idx < len(msg.position) else 0.0
+        vel = msg.velocity[idx] if idx < len(msg.velocity) else 0.0
+        eff = msg.effort[idx] if idx < len(msg.effort) else 0.0
+        self._measured = (pos, vel, eff)
+        self._measured_lbl.setText(
+            f'measured: pos={pos:+.4f}  vel={vel:+.4f}  eff={eff:+.4f}')
+
+    def _mark_dirty(self, _v: float) -> None:
+        self._dirty = True
+
+    def _publish_if_dirty(self) -> None:
+        if self._dirty:
+            self._publish_now()
+            self._dirty = False
+
+    def _publish_now(self) -> None:
+        msg = Float64MultiArray()
+        msg.data = [r.value() for r in self._rows]
+        self._cmd_pub.publish(msg)
+
+    # ----- Button handlers -------------------------------------------------
+
+    def _snap_position(self) -> None:
+        if self._measured is None:
+            return
+        self._rows[0].set_value(self._measured[0])
+        self._dirty = True
+
+    def _zero_feedforward(self) -> None:
+        self._rows[1].set_value(0.0)
+        self._rows[2].set_value(0.0)
+        self._dirty = True
+
+    def _zero_gains(self) -> None:
+        self._rows[3].set_value(0.0)
+        self._rows[4].set_value(0.0)
+        self._dirty = True
+
+    def closeEvent(self, event) -> None:
+        """Zero everything before close so the motor isn't left stiff."""
+        for r in self._rows:
+            r.set_value(0.0)
+        self._publish_now()
+        super().closeEvent(event)
+
+
+def _parse_args(argv: list[str]) -> argparse.Namespace:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--joint', default='actuator_1')
+    p.add_argument('--command-topic',
+                   default='/forward_mit_controller/commands')
+    p.add_argument('--state-topic', default='/lite/joint_states')
+    p.add_argument('--position-range', nargs=2, type=float,
+                   default=[-3.14159, 3.14159], metavar=('LO', 'HI'))
+    p.add_argument('--velocity-range', nargs=2, type=float,
+                   default=[-1.0, 1.0], metavar=('LO', 'HI'))
+    p.add_argument('--effort-range', nargs=2, type=float,
+                   default=[-1.0, 1.0], metavar=('LO', 'HI'))
+    p.add_argument('--kp-range', nargs=2, type=float,
+                   default=[0.0, 10.0], metavar=('LO', 'HI'))
+    p.add_argument('--kd-range', nargs=2, type=float,
+                   default=[0.0, 1.0], metavar=('LO', 'HI'))
+    p.add_argument('--default-kp', type=float, default=2.0)
+    p.add_argument('--default-kd', type=float, default=0.5)
+    return p.parse_args(argv)
+
+
+def main() -> None:
+    rclpy.init()
+    node = Node('mit_slider_gui')
+
+    # Strip any --ros-args block so argparse only sees our own flags.
+    argv = remove_ros_args(sys.argv)[1:]
+    args = _parse_args(argv)
+
+    app = QApplication(sys.argv)
+    gui = SliderGUI(args, node)
+    gui.show()
+
+    # Ctrl+C in the launching terminal must run through closeEvent — that's
+    # where we emit the final zero-everything Float64MultiArray. Plain
+    # SIG_DFL terminates the process before Qt's event loop can flush, and
+    # app.quit() exits the loop without firing closeEvent — only gui.close()
+    # routes through closeEvent. Qt's C++ event loop normally blocks Python
+    # signal delivery; the existing 10 ms QTimer for rclpy spin doubles as
+    # the wakeup that lets Python deliver SIGINT to this handler.
+    os_signal.signal(os_signal.SIGINT, lambda *_: gui.close())
+    try:
+        rc = app.exec_()
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+    sys.exit(rc)
+
+
+if __name__ == '__main__':
+    main()

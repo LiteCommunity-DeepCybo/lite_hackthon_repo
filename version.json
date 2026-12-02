@@ -1,0 +1,8 @@
+{
+  "version": "0.1.0-rc2",
+  "ros_distribution": "jazzy",
+  "machine": "x86_64",
+  "os": "Ubuntu 24.04.4 LTS",
+  "python_abi": "cpython-312-x86_64-linux-gnu",
+  "fixed_dynamics_sha256": "150849c04691b8734d98792d37201244920abda926d8f466d6955d161fe495f6"
+}

@@ -1,0 +1,64 @@
+# lite_bridge 配置 —— 多数据源仲裁 + 控制协议选择
+#
+# ⚠️ canonical_joints 必须与 URDF（lite_description/urdf/*.xacro）中的
+#    关节名和**顺序**完全一致。顺序决定了下发给驱动的关节排列。
+#
+# 本文件是**模板**：请按实际机型替换 canonical_joints。
+
+lite_bridge:
+  ros__parameters:
+    # --- 关节顺序（取自 URDF）---
+    # 示例：双臂 14 关节（mode:=arms）。实机接线请按 lite_description 调整。
+    canonical_joints: [
+      "left_shoulder_pitch", "left_shoulder_roll", "left_shoulder_yaw",
+      "left_elbow_pitch", "left_wrist_yaw", "left_wrist_roll", "left_wrist_pitch",
+      "right_shoulder_pitch", "right_shoulder_roll", "right_shoulder_yaw",
+      "right_elbow_pitch", "right_wrist_yaw", "right_wrist_roll", "right_wrist_pitch"
+    ]
+
+    # --- 整机聚合目标 ---
+    # 必须与 URDF <ros2_control name="..."> 一致；服务节点名会被 ROS 归一化为小写。
+    arm_names: ["LiteLeftArm", "LiteRightArm"]
+
+    # --- 仲裁节奏与降级 ---
+    tick_rate_hz: 100.0
+    default_timeout_ms: 500.0
+    # hold    = 活跃源超时后维持最后目标（靠驱动保活帧）
+    # disable = 活跃源超时后整机降到 COMMS_ONLY（真失能，更保守）
+    timeout_action: "hold"
+
+    # --- 初始状态 ---
+    #
+    # 桥**启动时**认为驱动处于哪种协议。必须与 launch 的 `control_mode:=` 一致。
+    #
+    # ⚠️ 本文件的字面值只是**兜底**：lite_bringup 会用 `initial_control_mode`
+    #    启动参数覆盖它（默认 auto → 跟随 `controller:=`）。直接起本节点
+    #    （不走 launch）时才用到这里的值。
+    #
+    # ⚠️ 运行期改协议是**不允许**的（run_mode 运行中不可切，需停机重启）。
+    #    `/lite_bridge/set_mode` 收到跨协议的请求会拒绝，并告知所需启动参数。
+    initial_control_mode: "csp"
+    # initial_operating_mode 已移除 —— 驱动没有独立的"运行模式"，
+    # 使能由硬件生命周期 + CSP 组的 mode5/6/7 决定（见 SetMode.srv）。
+
+    # 订阅 /safety_status，非 OK 时自动降级（撤销所有源 + 整机停机）
+    safety_degrade_enabled: true
+
+    # --- 数据源 ---
+    #
+    # ⚠️ 下面四个数组长度必须完全一致，否则节点启动时明确报错退出
+    #    （不会静默取默认值 —— 静默会让"我配的源没生效"难以排查）。
+    #
+    # 优先级：数值大者优先。已获得控制权的源**保持**控制权，
+    #         除非出现更高优先级且 exclusive=true 的源。
+    # 超时  ：该源多久没发命令算失活（毫秒）。
+    #
+    # 建议的语义划分：
+    #   llm     —— 最高优先级 + 独占：任务级指令，一出现就接管
+    #   moveit  —— 中优先级：规划好的轨迹
+    #   teleop  —— 低优先级：人工接管，随时可用但不抢自动流程
+    #   replay  —— 最低优先级：仅回放/标定用
+    source_names:       ["teleop", "moveit", "llm", "replay"]
+    source_priorities:  [10,       20,      30,    5]
+    source_exclusive:   [false,    false,   true,  false]
+    source_timeouts_ms: [200,      500,     1000,  500]

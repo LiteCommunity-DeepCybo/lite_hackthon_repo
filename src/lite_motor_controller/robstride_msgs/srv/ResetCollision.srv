@@ -1,0 +1,62 @@
+# ===========================================================================
+# ⚠️⚠️ 未实现 —— 本工作区**没有任何节点提供本服务**，调用会超时。
+# ===========================================================================
+#
+# 本定义描述的是一套**规划过但从未实现**的驱动设计（`robstride_hardware`：
+# 带 DISABLED/COMMS_ONLY/ENABLED/RUNNING 四态机 + 运行期 MotionMode 切换）。
+# 现行驱动 `lite_driver` **刻意删掉了**那个四态机：
+#
+#   · 使能 → 由硬件生命周期决定，运行期用 `/<arm>/set_enabled` (std_srvs/SetBool)
+#   · 协议 → 由启动参数 `control_mode:=mit|csp` 决定，运行期**不可切**
+#   · 模式 → 由 lite_bridge 的 `/lite_bridge/set_mode` (SetMode.srv) 决定
+#
+# 保留本文件是因为其注释记录了当时的安全推理，有参考价值。
+# 新代码**请勿依赖**它。分组说明见 robstride_msgs/CMakeLists.txt。
+# ===========================================================================
+
+# 查询碰撞保护状态，或复位已触发的保护。
+#
+# 语义（参考急停的设计）：
+#   - 碰撞保护是**粘性**的：一旦触发并冻结，不会自动恢复，
+#     必须显式复位。这防止上层在碰撞未清除时自动继续运动。
+#   - 复位只解除"冻结"，不会自动恢复运动 —— 上层需重新下发轨迹。
+#
+# 用法：
+#   # 查询（不改状态）—— 服务名为 ~/collision_status
+#   ros2 service call /robstride_three_motors/collision_status robstride_msgs/srv/ResetCollision "{}"
+#
+#   # 复位
+#   ros2 service call /robstride_three_motors/collision_status robstride_msgs/srv/ResetCollision "{reset: true}"
+#
+#   # 只复位某个关节
+#   ros2 service call /robstride_three_motors/collision_status robstride_msgs/srv/ResetCollision "{reset: true, joint_name: joint_rs02}"
+
+# true = 复位保护；false = 只查询
+bool reset
+
+# 可选：只复位指定关节（留空 = 全部）
+string joint_name
+
+---
+
+bool ok
+string message
+
+# 当前是否有保护处于生效状态（任一关节）
+bool active
+
+# 保护生效的关节名列表
+string[] active_joints
+
+# 累计触发次数（自节点启动）
+uint32 trigger_count
+
+# 最近一次触发信息
+string last_joint
+float64 last_error
+float64 last_threshold
+float64 last_stamp_sec      # 触发时刻（ROS 时间，秒）
+
+# 当前生效的自适应阈值（逐关节，顺序与 joints 一致）
+string[] joints
+float64[] current_thresholds

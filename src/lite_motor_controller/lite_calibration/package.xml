@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd"
+            schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>lite_calibration</name>
+  <version>0.1.0</version>
+  <description>
+    Lite 关节标定：采集行程极值求解 homing_offset，可选调用电机固件归零。
+    位置采集走 ROS（/joint_states），不直连 CANopen —— 本项目电机使用
+    私有协议，不响应 CANopen SDO（实测 7/7 超时）。
+  </description>
+  <maintainer email="chouhai@todo.invalid">chouhai</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_python</buildtool_depend>
+
+  <!-- 归零复用 robstride_hardware 安装的 set_zero 可执行文件 -->
+  <exec_depend>robstride_hardware</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+
+  <test_depend>ament_flake8</test_depend>
+  <test_depend>ament_pep257</test_depend>
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

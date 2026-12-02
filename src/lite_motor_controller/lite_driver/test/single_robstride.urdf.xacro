@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+<!--
+  Single-actuator bringup test for lite_driver.
+
+  Describes ONE Robstride 02 at CAN id 32 on a SocketCAN interface (default
+  can0). Used by launch/single_robstride.launch.py to exercise the full
+  ros2_control plumbing end-to-end against real hardware without bringing
+  up the rest of Lite.
+-->
+<robot name="single_robstride_test" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:arg name="can_interface" default="can0"/>
+  <xacro:arg name="can_id" default="32"/>
+  <xacro:arg name="model" default="rs-02"/>
+
+  <link name="base_link"/>
+  <link name="actuator_1_link"/>
+
+  <joint name="actuator_1" type="continuous">
+    <parent link="base_link"/>
+    <child link="actuator_1_link"/>
+    <axis xyz="0 0 1"/>
+    <limit effort="17.0" velocity="44.0"/>
+  </joint>
+
+  <ros2_control name="single_robstride_test" type="system">
+    <hardware>
+      <plugin>lite_driver/LiteDriverSystem</plugin>
+      <param name="can_interface">$(arg can_interface)</param>
+    </hardware>
+    <joint name="actuator_1">
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <command_interface name="effort"/>
+      <command_interface name="stiffness"/>
+      <command_interface name="damping"/>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+      <param name="can_id">$(arg can_id)</param>
+      <param name="model">$(arg model)</param>
+    </joint>
+  </ros2_control>
+</robot>

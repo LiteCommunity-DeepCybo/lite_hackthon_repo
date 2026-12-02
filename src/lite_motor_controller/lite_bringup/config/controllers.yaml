@@ -1,0 +1,98 @@
+# Lite 双臂控制器配置（CSP 位置模式）
+#
+# 本驱动为 CSP-only，故只配置位置控制链路：
+#   joint_state_broadcaster  发布 /joint_states（RViz 与监测工具的数据源）
+#   arm_controller           joint_trajectory_controller，插补后写 position 接口
+#
+# ⚠️ 关节名必须与 lite_description/urdf/lite.ros2_control.xacro 一致。
+#    本文件对应 **mode:=arms_grippers（16 关节，含夹爪）**。
+#    实机没装夹爪时用 config/controllers_arms_only.yaml，
+#    lite_bringup.launch.py 会按 mode 自动选择，无需手工改。
+#
+# 发一条轨迹（单点 = 阶跃）：
+#   ros2 topic pub --once /arm_controller/joint_trajectory \
+#     trajectory_msgs/msg/JointTrajectory \
+#     "{joint_names: [left_shoulder_pitch, right_shoulder_pitch],
+#       points: [{positions: [0.1, 0.1], time_from_start: {sec: 3, nanosec: 0}}]}"
+#
+# ⚠️ 全 16 关节一起动风险高。首次调试建议只列 1~2 个关节，
+#    并用 allow_partial_joints_goal（见下）避免"未列出的关节被拉到 0"。
+
+# ⚠️ 本文件现在只承载**控制器各自**的参数（joint_state_broadcaster /
+#    arm_controller 两块），由 launch 通过 spawner 的 --param-file 施加。
+#
+#    下面这块 controller_manager（update_rate + 各控制器 type）保留是为了
+#    让本文件仍能**单独**用于调试（例如手工
+#      ros2 run controller_manager ros2_control_node --ros-args \
+#        --params-file <本文件>
+#    此时 CM 需要这些参数）。
+#
+#    ⚠️ 但**不要**在 lite_bringup.launch.py 里把它当 --params-file 传给
+#    ros2_control_node：那样会被记成 <controller>.params_file 并在加载时
+#    二次施加，导致
+#      [spawner] [FATAL] Failed loading controller <name>
+#    （且 CM 日志无任何错误行）。launch 已改为内联 cm_params，见该文件注释。
+controller_manager:
+  ros__parameters:
+    update_rate: 100   # Hz
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    arm_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+# ⚠️ frame_id 必须等于 URDF 的**根连杆**，否则 RViz 收不到有效变换、模型不动。
+#
+# joint_state_broadcaster 的 frame_id 默认值是 base_link，但 Lite 的
+# lite_description URDF 根连杆是 world_root（无 base_link 这个连杆）。
+# 若不改，/joint_states 会带 frame_id=base_link，而 RViz 的 Fixed Frame
+# 是 world_root —— 两者对不上，模型静止。
+joint_state_broadcaster:
+  ros__parameters:
+    frame_id: world_root
+
+arm_controller:
+  ros__parameters:
+    joints:
+      # --- 左臂 ---
+      - left_shoulder_pitch
+      - left_shoulder_roll
+      - left_shoulder_yaw
+      - left_elbow_pitch
+      - left_wrist_yaw
+      - left_wrist_roll
+      - left_wrist_pitch
+      - left_gripper
+      # --- 右臂 ---
+      - right_shoulder_pitch
+      - right_shoulder_roll
+      - right_shoulder_yaw
+      - right_elbow_pitch
+      - right_wrist_yaw
+      - right_wrist_roll
+      - right_wrist_pitch
+      - right_gripper
+
+    # ⚠️ 只声明 position —— 虽然驱动**导出**了 5 个命令接口
+    #    （position/velocity/effort/stiffness/damping，为 MIT 通路预留），
+    #    但本控制器只需要 position。
+    #
+    #    ros2_control 的规则是"硬件导出 ⊇ 控制器声明"，故这里列 1 个合法。
+    #    后 4 个接口由 lite_controller（MIT 模式）声明。
+    #    CSP 下它们即使被声明也不生效（协议层无力矩入口）。
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+      - velocity
+
+    # 允许只给部分关节发目标；未列出的关节保持原位，
+    # 不会被 trajectory controller 拉到 0。调试单关节时很有用。
+    allow_partial_joints_goal: true
+    open_loop_control: false
+
+    # CSP 的实际跟随有一点延迟，容差太严会频繁告警/判失败。
+    constraints:
+      stopped_velocity_tolerance: 0.05
+      goal_time: 0.5

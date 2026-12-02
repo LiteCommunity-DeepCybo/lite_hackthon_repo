@@ -1,0 +1,117 @@
+# SetMode —— lite_bridge 的**唯一模式入口**（协议 + 运行模式一步到位）
+#
+# ===========================================================================
+# 为什么只有一个服务
+# ===========================================================================
+#
+# 此前模式入口散在三处：
+#   ① mode_manager/set_mode            (SetRunMode)      —— 能跑
+#   ② lite_bridge/set_control_mode     (SetControlMode)  —— **死代码**
+#   ③ lite_bridge/set_operating_mode   (SetOperatingMode)—— **死代码**
+#
+# ②③ 调用的 robstride_msgs/{Enable,Disable,GetControlMode,SetMotionMode}
+# 服务在本工作区**没有任何节点提供**（实测调用返回
+# "部分失败 0/2：LiteLeftArm(disable 服务不可用)"）。三个入口还会互相谎报
+# —— 这是历史踩过的坑。
+#
+# 现在收敛成这一个：上层只面对 lite_bridge，不必知道驱动 / 控制器 / 模式
+# 三者的对应关系。②③ 的服务注册已移除。
+#
+# ===========================================================================
+# 两根轴
+# ===========================================================================
+#
+#   轴1 协议 protocol = 驱动 run_mode
+#         PROTOCOL_MIT(0) → run_mode=0，驱动编**类型 1 运控帧**
+#         PROTOCOL_CSP(1) → run_mode=5，驱动写 **loc_ref(0x7016)**
+#
+#       ⚠️⚠️ **启动期固定，运行期不可切**（手册：运行中不可切换控制方式）。
+#           请求与当前不同的协议 → 拒绝，并在 `required_launch_args` 里给出
+#           重启所需的启动参数。**force 也绕不过这一条。**
+#
+#   轴2 模式 mode = 哪个控制器在跑（谁来写命令接口）
+#         MIT 组  0 ZERO_TORQUE / 1 HOLD / 2 TRACKING
+#         CSP 组  5 CSP_MONITOR / 6 CSP_HOLD / 7 CSP_TRACKING
+#
+#   每个 mode ⇔ **恰好一个控制器**（1:1）：
+#         0 → zero_torque_controller       5 → csp_monitor_controller
+#         1 → hold_controller              6 → csp_hold_controller
+#         2 → tracking_controller          7 → csp_tracking_controller
+#
+# ===========================================================================
+# 模式所属组必须与 protocol 一致
+# ===========================================================================
+#   传 protocol=csp 配 mode=2（MIT 的 TRACKING）→ **拒绝**（自相矛盾），
+#   因为 mode 的组就是协议组。protocol 可留 KEEP，由桥用当前协议补全。
+#
+# ===========================================================================
+# 迁移守卫（组内）
+# ===========================================================================
+#   现行策略：**组内自由切换**
+#     MIT 组：0 ZERO_TORQUE ↔ 1 HOLD ↔ 2 TRACKING 任意互切
+#     CSP 组：5 CSP_MONITOR ↔ 6 CSP_HOLD ↔ 7 CSP_TRACKING 任意互切
+#
+#   无需先经 HOLD：每个控制器激活时都会自行捕获起点（CSP 锁存实测位置、
+#   MIT HOLD 走激活斜坡），所以组内直切不会出现"拿 0 当目标"的猛冲。
+#
+#   force 仅为接口兼容保留（当前组内已无守卫可跳）；对跨协议请求无效。
+#
+# ===========================================================================
+# 副作用的差异（务必知道）
+# ===========================================================================
+#   · MIT 组：驱动 on_activate 已使能，切模式只是"谁写接口"变了。
+#   · CSP 组：驱动 **on_activate 不自动使能**。
+#       → 进 mode5 CSP_MONITOR：桥**先失能**（真正 0 力矩，电机自由）
+#       → 进 mode6/7：桥**切成功之后**才使能
+#     顺序不可颠倒：若先使能而新控制器还没写第一拍 loc_ref，驱动的 write()
+#     会拿着上一个控制器残留的 cmd_position_ 去命令电机 → 猛冲。
+#
+# ===========================================================================
+# 语义：**同步**
+# ===========================================================================
+#   本服务在返回前完成切换（或明确失败）。ok=true ⇒ 控制器已 active。
+#   ⚠️ 单次调用最长阻塞约 15 s（等 controller_manager 的 switch_controller）。
+
+uint8 PROTOCOL_MIT  = 0
+uint8 PROTOCOL_CSP  = 1
+uint8 PROTOCOL_KEEP = 255   # 沿用当前协议（桥补全）
+
+# 目标协议。PROTOCOL_MIT / PROTOCOL_CSP / PROTOCOL_KEEP
+uint8 protocol
+
+# 目标模式。0/1/2（MIT 组）或 5/6/7（CSP 组）。见上方 1:1 对照表。
+uint8 mode
+
+# 历史字段：过去用于跳过**组内**迁移守卫（例如 5 → 7 不经 6）。
+# ⚠️ 当前组内已全部放行，force 无实际作用；对跨协议请求也无效。
+bool force
+
+---
+bool ok
+string message
+
+# --- 回读（绝不乐观上报：字段取自 controller_manager 的实际状态）---
+uint8 actual_protocol            # 0=mit 1=csp
+string actual_protocol_name
+uint8 actual_mode
+string actual_mode_name
+string actual_mode_desc
+string mode_group                # "mit" | "csp"
+
+# 目标控制器是否真的在跑（active）。
+# ⚠️ 与 actual_mode 不同：模式记账成功但控制器若因故未 active，这里是 false
+#    —— 用于发现"以为切了其实没跑起来"。
+bool controller_active
+string active_controller
+
+# --- 各控制器加载状态（切不过去最常见的原因）---
+bool zero_torque_loaded
+bool hold_loaded
+bool tracking_loaded
+bool csp_monitor_loaded
+bool csp_hold_loaded
+bool csp_tracking_loaded
+
+# --- 跨协议被拒时给出重启所需参数 ---
+bool restart_required
+string required_launch_args      # 例如 "controller:=csp control_mode:=csp"

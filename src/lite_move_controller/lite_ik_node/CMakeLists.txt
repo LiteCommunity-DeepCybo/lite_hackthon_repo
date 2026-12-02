@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(lite_ik_node)
+find_package(ament_cmake REQUIRED)
+install(FILES lib/liblite_ik_node_kinematics.so lib/liblite_ik_node_runtime.so DESTINATION lib)
+install(PROGRAMS lib/lite_ik_node/lite_ik_node DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
+ament_export_libraries(lite_ik_node_kinematics)
+ament_package()

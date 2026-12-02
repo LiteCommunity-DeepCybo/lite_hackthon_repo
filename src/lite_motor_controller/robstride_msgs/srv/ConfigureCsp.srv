@@ -1,0 +1,59 @@
+# ===========================================================================
+# ⚠️⚠️ 未实现 —— 本工作区**没有任何节点提供本服务**，调用会超时。
+# ===========================================================================
+#
+# 本定义描述的是一套**规划过但从未实现**的驱动设计（`robstride_hardware`：
+# 带 DISABLED/COMMS_ONLY/ENABLED/RUNNING 四态机 + 运行期 MotionMode 切换）。
+# 现行驱动 `lite_driver` **刻意删掉了**那个四态机：
+#
+#   · 使能 → 由硬件生命周期决定，运行期用 `/<arm>/set_enabled` (std_srvs/SetBool)
+#   · 协议 → 由启动参数 `control_mode:=mit|csp` 决定，运行期**不可切**
+#   · 模式 → 由 lite_bridge 的 `/lite_bridge/set_mode` (SetMode.srv) 决定
+#
+# 保留本文件是因为其注释记录了当时的安全推理，有参考价值。
+# 新代码**请勿依赖**它。分组说明见 robstride_msgs/CMakeLists.txt。
+# ===========================================================================
+
+# 配置某关节 CSP（位置）模式的运行参数。
+#
+# 背景：CSP 模式下电机需要两个"整定参数"，它们不是每周期变化的目标值，
+#       而是模式级的限制：
+#         limit_spd (0x7017) —— 位置模式速度限制 rad/s，决定插补快慢
+#         acc_rad   (0x7022) —— 加速度 rad/s²（CSP 下用于限制加速度）
+#
+#       目标位置本身**不走本服务**，而是走 ros2_control 标准的
+#       position command_interface，由硬件 read()/write() 每周期下发
+#       （写 loc_ref 0x7016）。这样能兼容标准位置控制器与轨迹插补。
+#
+# 语义：
+#   - 本驱动为 CSP-only，硬件始终处于 CSP 模式，故该服务始终可用
+#   - 参数是**模式级**的，生效后一直保持，直到再次调用
+#   - limit_spd 会被内核侧钳位到协议量程内（>33 时取 33）
+#   - 传 0 表示"使用该型号的 max_velocity 默认值"
+#
+# ⚠️ 安全注意：
+#   实测 CAN 类型 18 写参数帧在电机运行中（Phase::RUNNING）写 0x7017
+#   立即生效，且电机保持正常伺服 —— 故本服务**不会停止电机**，
+#   不存在力矩中断。
+
+string joint_name
+
+# 位置模式速度限制 rad/s；<=0 时用型号默认 max_velocity
+float64 limit_spd
+
+# 加速度 rad/s²；<=0 时保持当前值不变
+float64 acc_rad
+
+# 是否在重新进入 CSP 时重新写 limit_cur(0x7018)。
+# 默认 false —— 该项目原则是"不修改电机内部持久参数"。
+# 仅在确有必要时置 true（会按 max_safe_torque 折算峰值电流写入）。
+bool write_current_limit
+
+---
+
+bool ok
+string message
+
+# 实际生效的值（钳位后），供调用方核对
+float64 applied_limit_spd
+float64 applied_acc_rad

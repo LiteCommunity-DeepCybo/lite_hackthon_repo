@@ -1,0 +1,44 @@
+<library path="lite_driver">
+  <class
+    name="lite_driver/LiteDriverSystem"
+    type="lite_driver::LiteDriverSystem"
+    base_class_type="hardware_interface::SystemInterface">
+    <description>
+      灵足时代（RobStride）RS 系列电机的 ros2_control SystemInterface 插件。
+
+      走 SocketCAN 私有扩展帧协议（**不是 CANopen**），使用 MIT 运控帧
+      （类型 1）：τ = Kp·(p_des − p) + Kd·(v_des − v) + τ_ff。
+
+      状态接口：  position / velocity / effort
+      命令接口：  position / velocity / effort / stiffness / damping
+                （固定导出 5 个 —— ros2_control 的命令接口集合在
+                  on_configure 后不可变，始终导出才能免重启地切换模式。
+                  ⚠️ URDF 必须同步声明这 5 个，否则加载失败。）
+
+      逐关节 URDF 参数：
+        can_id            必填，1~127，全总线唯一
+        model             可选，rs-00..rs-06（默认 rs-02）
+        direction         ±1，安装方向（默认 1）
+        lower_limit/upper_limit   关节坐标系行程（rad），用于指令钳位
+        torque_limit      写固件 0x700B（默认不写，见下）
+        current_limit     写固件 0x7018（默认不写，见下）
+        interface_type    gripper_opening 时按夹爪开合度换算（单位米）
+
+      硬件段参数：
+        can_interface         SocketCAN 接口名（默认 can0）
+        host_id               主机 CAN ID（默认 0xFD）
+        calibration_file      标定 YAML 路径（空 = 恒等标定）
+        rx_timeout_ms         反馈超时阈值（默认 200）
+        write_firmware_limits 是否在 activate 时写固件限值（**默认 false**）
+
+      ⚠️ write_firmware_limits 默认 false 的原因：activate 时突然连发
+      「使能 + 2 条写参数」帧会撑爆 gs_usb 适配器的 TX FIFO（ENOBUFS），
+      **使能帧本身会被丢掉**，电机根本起不来。固件参数掉电保持，配置一次
+      即可，不必每次 activate 都写。
+
+      ⚠️ MIT **没有位置环兜底** —— 力矩是直通量。给 Kp=500 配一个大的
+      位置偏差，电机立刻输出满力矩。安全完全依赖上层给的 Kp/Kd 与
+      URDF 的量程钳位。
+    </description>
+  </class>
+</library>

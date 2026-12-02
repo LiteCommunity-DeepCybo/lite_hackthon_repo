@@ -1,0 +1,45 @@
+lite_move_controller:
+  ros__parameters:
+    control_mode: impedance
+    stiffness_cart:
+    - 350.0
+    - 350.0
+    - 350.0
+    - 4.0
+    - 4.0
+    - 4.0
+    damping_cart:
+    - 0.8
+    - 0.8
+    - 0.8
+    - 0.8
+    - 0.8
+    - 0.8
+    damping_zeta: 1.3
+    admittance_mass:
+    - 2.0
+    - 2.0
+    - 2.0
+    - 0.1
+    - 0.1
+    - 0.1
+    emit_dynamics_feedforward: true
+    control_rate_hz: 100.0
+    ik_rate_hz: 25.0
+    segment_max_ms: 120.0
+    max_command_lead_rad: 0.2
+    torque_limit:
+    - 14.0
+    - 14.0
+    - 14.0
+    - 14.0
+    - 4.0
+    - 4.0
+    - 4.0
+    - 14.0
+    - 14.0
+    - 14.0
+    - 14.0
+    - 4.0
+    - 4.0
+    - 4.0

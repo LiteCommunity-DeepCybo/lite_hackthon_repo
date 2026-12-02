@@ -1,0 +1,98 @@
+lite_move_controller:
+  ros__parameters:
+    source_name: lite_move_controller
+    command_topic: /lite_bridge/motion_command
+    joint_states_topic: /joint_states
+    canonical_joints: []
+    arm_names:
+    - left
+    - right
+    joints_left: []
+    joints_right: []
+    root_link: world_root
+    frame_id: world_root
+    tip_link_left: left_gripper_tip_middle_link
+    tip_link_right: right_gripper_tip_middle_link
+    gripper_joints:
+    - left_gripper
+    - right_gripper
+    gripper_position: 0.0
+    gripper_kp: 20.0
+    gripper_kd: 3.0
+    gripper_torque_limit: 0.25
+    gripper_command_topic: /lite_move_controller/gripper_command
+    urdf_path: ''
+    kinematics_yaml: ''
+    ik:
+      solver_plugin: pick_ik/PickIkPlugin
+      max_solver_timeout_sec: 0.05
+    srdf_path: ''
+    control_mode: regular
+    control_rate_hz: 100.0
+    ik_rate_hz: 25.0
+    dwell_rate_hz: 20.0
+    tier_target_timeout_ms: 60.0
+    tier_bridge_timeout_ms: 120.0
+    command_timeout_ms: 250.0
+    target_timeout_ms: 200.0
+    state_timeout_ms: 100.0
+    ramp_duration_sec: 0.5
+    max_joint_step_rad: 0.05
+    max_command_lead_rad: 0.2
+    segment_max_ms: 120.0
+    pose_lpf_hz: 15.0
+    velocity_lpf_hz: 25.0
+    duplicate_instance_policy: ask
+    stiffness_cart:
+    - 300.0
+    - 300.0
+    - 300.0
+    - 8.0
+    - 8.0
+    - 8.0
+    damping_cart:
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    - 0.0
+    damping_zeta: 0.9
+    admittance_mass:
+    - 1.0
+    - 1.0
+    - 1.0
+    - 0.05
+    - 0.05
+    - 0.05
+    admittance_stiffness:
+    - 100.0
+    - 100.0
+    - 100.0
+    - 2.0
+    - 2.0
+    - 2.0
+    admittance_max_offset:
+    - 0.1
+    - 0.1
+    - 0.1
+    - 0.3
+    - 0.3
+    - 0.3
+    wrench_lpf_hz: 10.0
+    torque_limit:
+    - -1.0
+    position_min:
+    - -1.0
+    position_max:
+    - -1.0
+    velocity_limit:
+    - -1.0
+    stiffness_limit:
+    - -1.0
+    damping_limit:
+    - -1.0
+    default_stiffness: 20.0
+    default_damping: 1.0
+    auto_enable: false
+    lock_hold_ms: 0.0

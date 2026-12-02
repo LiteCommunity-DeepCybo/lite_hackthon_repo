@@ -1,0 +1,12 @@
+# 构建与运行产物（每台机器本地生成）
+build/
+install/
+log/
+roslog/
+
+# 本机 DDS 组号（每台机器自己 ./tools/select_domain.sh 生成）
+tools/domain.env
+
+# Python 缓存
+__pycache__/
+*.pyc

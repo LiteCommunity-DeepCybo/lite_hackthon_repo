@@ -1,0 +1,270 @@
+# lite_controller 配置 —— 三态模式（三个控制器）
+#
+# ===========================================================================
+# 架构：「模式 = 哪个控制器在跑」
+# ===========================================================================
+#
+# 三个控制器占用**同一组 5 个 MIT 命令接口**，任一时刻只能有一个 active。
+# 切换由 lite_bridge 调 controller_manager 的 switch_controller 完成。
+#
+#   0 ZERO_TORQUE  zero_torque_controller  5 接口全 0 = 松劲   ← 上电不使能
+#   1 HOLD         hold_controller         锁在当前位置        ← 使能不控制
+#   2 TRACKING     tracking_controller     跟随 JointCommand   ← 使能控制
+#
+# ===========================================================================
+# 加载策略：三个都加载，只激活一个
+# ===========================================================================
+#
+# launch 用 spawner 把三个控制器都**加载**（--inactive，不激活），
+# 只激活 zero_torque_controller 作为启动默认。
+#
+# 为什么三个都预先加载：
+#   switch_controller 只能切**已加载**的控制器。若等要用时再 load，
+#   切换会多一跳（load 是慢操作，要实例化插件 + 配置），而模式切换应当
+#   是快速、可预测的。预加载的代价只是三个插件实例常驻内存。
+#
+# ⚠️ 加载顺序无关紧要，但**必须都加载**。lite_bridge 的 set_mode 会检查
+#    目标控制器是否已加载，未加载则明确拒绝并列出已加载的控制器 ——
+#    不会给你一个"切换成功但其实没切"的假象。
+
+controller_manager:
+  ros__parameters:
+    update_rate: 100   # Hz
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    # --- 三个模式控制器 ---
+    zero_torque_controller:
+      type: lite_controller/ZeroTorqueController
+    hold_controller:
+      type: lite_controller/HoldController
+    tracking_controller:
+      type: lite_controller/TrackingController
+
+# ⚠️ frame_id 必须等于 URDF 的**根连杆**，否则 RViz 收不到有效变换、模型不动。
+#    （Lite 的根连杆是 world_root，没有 base_link 这个连杆。）
+joint_state_broadcaster:
+  ros__parameters:
+    frame_id: world_root
+
+# ===========================================================================
+# 关节列表（三个控制器必须**完全一致**）
+# ===========================================================================
+#
+# ⚠️ 三个控制器的 joints 必须逐字相同、顺序相同。
+#
+#    原因：它们声明的是同一组命令接口。若某个控制器少写一个关节，
+#    switch_controller 时接口集合不匹配 —— STRICT 模式下整次切换失败。
+#    而且失败信息只说"接口占用冲突"，不会告诉你少写了哪个关节。
+#
+#    ⚠️ 三处必须逐字复制，**不能**用 YAML 锚点（&anchor / *ref）：
+#    ROS 2 的参数解析器（rcl）不支持锚点，会直接报
+#      "Sequences can only be values and not keys in params"
+#    而 Python 的 yaml.safe_load 能解析 —— 所以本地校验会通过、运行期才炸。
+#    这是个很隐蔽的坑，改列表时请三处一起改。
+
+
+# ---------------------------------------------------------------------------
+# 0 ZERO_TORQUE —— 松劲（上电默认）
+# ---------------------------------------------------------------------------
+#
+# 全 0：τ=0 且 Kp=Kd=0。电机可被手推动，不顶住。
+# 无需任何参数（除了 joints）—— 全 0 是无条件安全的。
+#
+# 硬件接线检查、装配、标定时用这一档。
+# zero_torque_controller 无自身参数 —— `joints` 由 launch 注入，
+# 故此处**不声明**该控制器（声明空 ros__parameters 会解析成 None）。
+# ---------------------------------------------------------------------------
+# 1 HOLD —— 纯阻尼安全层（**不接受外部指令**）
+# ---------------------------------------------------------------------------
+#
+# 2026-11 起语义变更：**Kp=0、关闭重力前馈，唯一出力 τ = −Kd·v**。
+#
+# 定位：**退回用的安全层**，不是"保持位姿"。
+#   · 不接受上层命令：桥的 modeAcceptsCommands(HOLD)=false（命令被丢弃并计数），
+#     本控制器也**不订阅任何话题**（纯执行器，只写命令接口）。双层保证。
+#   · 唯一作用是"限速"：机械臂在自重下**缓慢下沉**而不是自由落体。
+#     好处是任何时刻切进来都不会突然掉，也不会被上层残留指令带跑。
+#   · 重力补偿/位姿保持由**上层运控**负责（同源模型，可与轨迹前馈合并）。
+#
+# ⚠️ **自动降级落在这一档**：桥的 safeModeOf() 对 MIT 已从 ZERO_TORQUE
+#    改为 HOLD（限速下沉优于自由落体）。所以活跃源超时、/safety_status
+#    降级、standby 服务都会把 MIT 组切到本控制器 —— 现场人工搬动机械臂前
+#    必须先 set_mode(0) 切回 ZERO_TORQUE，否则会感到明显的阻尼。
+#    （开机默认仍是 ZERO_TORQUE，见 launch 激活的 zero_torque_controller。）
+#
+# 逐关节 Kd 由 launch 的 `kd_per_arm` 注入（单臂 8 值，自动铺两臂）。
+#
+# ⚠️ 增益取值：MIT 下 Kp 是力矩的**乘数**：
+#    力矩 = Kp × (目标 − 实际)
+#    给 Kp=500（协议量程）配一个 1 rad 的偏差 → 电机立刻输出满力矩。
+#
+#    Kp=150 是能顶住自重的量级（偏离约 2° 即出额定 5 N·m）。
+#    实机上按机型调：
+#      · 太小（如 20）→ 顶不住自重，机械臂缓慢下坠 / "没上劲"
+#      · 太大          → 锁死，且外力碰撞时冲击大
+#
+# 建议流程：先 ZERO_TORQUE 确认姿态 → 切 HOLD 观察是否稳 → 再调 Kp。
+hold_controller:
+  ros__parameters:
+    # ⚠️ joints 不在这里配置 —— 由 launch 按 mode 注入（唯一事实来源）。
+    #    见 lite_bringup.launch.py 的 canonical_joints / cm_params。
+    #    在这里再写一份会**覆盖**注入值，且两份必然漂移。
+    # ===================== 增益：每个量都有"数组"和"标量"两种写法 =========
+    # ⚠️ 这不是同一个参数的两种写法，而是**两个独立参数** —— ROS 2 一个参数名
+    #    在 declare 时类型就定死，数组和标量不能共用一个键：
+    #
+    #     量    逐关节（数组）   全部关节（标量）    优先级
+    #     Kp    stiffness        stiffness_scalar   数组非空 ⇒ 用数组
+    #     Kd    damping          damping_scalar     数组非空 ⇒ 用数组
+    #
+    #   · 只写 `*_scalar`：数组键为空 ⇒ 标量应用到全部关节（当前生效方式）。
+    #   · 写数组：长度**必须精确等于 joints**，否则控制器 configure 直接失败
+    #     （fail-closed）。此时 `*_scalar` 被忽略。
+    #   · ⚠️ **不能写 `xxx: []`** —— ROS 2 不接受空序列，会报
+    #     InvalidParameterValueException。想用标量就整个数组键都别写。
+    #
+    # joints（以及 `damping`）由 launch 按 mode 注入，长度/顺序随 mode 变：
+    #
+    #   mode:=arms（14）
+    #     [L肩p, L肩r, L肩y, L肘p, L腕y, L腕r, L腕p,
+    #      R肩p, R肩r, R肩y, R肘p, R腕y, R腕r, R腕p]
+    #   mode:=arms_grippers（16）—— ⚠️ 夹爪夹在各自臂中间，不在末尾
+    #     [L肩p, L肩r, L肩y, L肘p, L腕y, L腕r, L腕p, L夹爪,
+    #      R肩p, R肩r, R肩y, R肘p, R腕y, R腕r, R腕p, R夹爪]
+
+    # --- Kp（位置环刚度）---
+    # ★ 纯阻尼：Kp=0 —— 位置误差不再产生任何力矩，唯一出力是 τ = −Kd·v。
+    #   改回"硬保持"（能顶住自重）：改成 20 或更大。注意 Kp>0 时若同时关掉
+    #   重力前馈，静态误差会一直存在（没有积分项），下沉由 Kp 折中决定。
+    # stiffness_scalar: 20.0
+    stiffness_scalar: 0.0
+
+    # --- Kd（速度环阻尼）---
+    # 控制律 τ = Kp(p_des−p) + Kd(v_des−v) + τ_ff。Kp=0、v_des=0 时：
+    #     τ = ĝ(q) − Kd·v
+    # 即"重力前馈 + 纯粘滞阻尼"（耗散项）：
+    #   · 推一下动一下，松手后速度按 Kd/J 衰减 —— 不会因一点微小扰动/残余
+    #     重力矩就匀速漂走（Kd=0 时系统是纯积分器，会一直漂）；
+    #   · 不产生朝向目标位置的回复力 ⇒ 零力拖动手感仍在（慢拖几乎无感）。
+    # 调法：松手后仍缓慢漂 / 被轻碰就走 → 加大；拖动发粘、有嗡嗡声/发热 → 减小。
+    # 量程 Kd ≤ 5（rs-02/rs-00 手册）。
+    #
+    # 【标量版 · 兜底】全部关节同一个 Kd。
+    #
+    # ⚠️ 逐关节数组 `damping` **刻意不在这里写** —— 它由 launch 的
+    #    `kd_per_arm` 参数（单臂 8 个值）按 mode 自动展开后注入。
+    #    当前值：5, 4, 4, 4, 2, 2, 2, 0.5（CAN 11..18，见 launch 的 kd_per_arm）。
+    #
+    #    理由与 `joints` 完全相同：**长度随 mode 变**（14 / 16）。
+    #    在静态 yaml 里写死一份 → 换个 mode 就长度不符 → 控制器 configure
+    #    直接失败（fail-closed，见 hold_controller 的 resolvePerJoint）：
+    #
+    #        [ERROR] [hold_controller]: 参数 'damping' 长度与 joints(16) 不符
+    #        [ERROR] [spawner_hold_controller]: Failed to configure controller
+    #
+    #    后果是 hold_controller 停在 unconfigured，之后 `set_mode → HOLD`
+    #    必然失败（STRICT switch 整次中止），日志只说"控制器不在可激活状态"。
+    #    实测踩过：mode:=arms_grippers + yaml 里 14 项数组。
+    #
+    #    下面这个标量只在 launch 没注入数组时生效（如 arms_neck 这类没有
+    #    逐关节手感的 mode）；数组一旦注入，本值被忽略。
+    damping_scalar: 0.5
+
+    # ========================= 重力前馈 / 零力拖动 =========================
+    # 本段是本次新增。原理：每拍由控制器用标定模型算 τ_ff = ĝ(q) + offset，
+    # 直接写进 MIT 的 effort 字段，抵消机械臂自重。于是 Kp=Kd=0 时
+    # 机械臂在任意姿态都"失重"——单手即可缓慢拖动（零力拖动），松手停住。
+    #
+    # 标定文件（随 lite_controller 安装到 share/config/gravity/）：
+    #   inertia_params.yaml    lite_dynamics_calib 重力辨识结果
+    #   lite_arm_model.urdf    纯 URDF（pinocchio 用）
+    #   joint_spec.yaml        提供每关节 max_safe_torque 作为前馈钳位
+    # ⚠️ 三者同源：换了 URDF/标定就要一起换，否则 g(q) 是错的。
+    #
+    # ⚠️ 已知限制（标定侧结论）：当前模型验证残差是各关节静摩擦的 2~29 倍，
+    #    所以纯前馈一定会缓慢漂移；这是摩擦未辨识，不是 bug。
+    # ★★ 2026-11：**关闭重力前馈**，HOLD 改为纯阻尼（τ = −Kd·v）。
+    #    原因：前馈模型残差是各关节静摩擦的 2~29 倍（见下方"已知限制"），
+    #    实测会缓慢漂移；且重力补偿将由**上层运控层**统一提供（同源模型、
+    #    可与轨迹前馈合并），本控制器不再自建一套。
+    #    代价：机械臂在自重下会**缓慢下沉**（不是故障），Kd 越大越慢。
+    gravity_comp_enabled: false
+    gravity_feedforward_ratio: 1.0
+    # 零力拖动：**强制** Kp=0、位置目标写 0（不接受位置），姿态靠重力前馈；
+    # **Kd 保留**为上面的 damping_scalar —— 纯粘滞阻尼，抑制微小扰动漂移。
+    # ⚠️ 它依赖 gravity_comp_enabled=true；若标定加载失败，控制器会
+    #    拒绝配置（fail-closed），而不是退化成 τ=0 让机械臂掉下来。
+    # ⚠️ 必须 false：本参数要求 gravity_comp_enabled=true（否则 Kp=Kd=0
+    #    等于松劲、机械臂自由落体，控制器会拒绝配置）。现在重力前馈已关，
+    #    "纯阻尼"由 stiffness_scalar=0 + 逐关节 damping 直接达成，
+    #    不再需要这条通路。
+    zero_force_drag: false
+    # 前馈力矩兜底钳位（N·m）。逐关节优先取 joint_spec.yaml 的 max_safe_torque，
+    # 取不到的关节用这个值。MIT 通路没有软件力矩夹层，必须自钳。
+    torque_limit_scalar: 5.0
+
+    # 激活斜坡时长（秒）。**安全网，别关**。
+    #
+    # 切到 HOLD 时上一个控制器（zero_torque）留下 position=0，而驱动不看 Kp、
+    # 每拍照样把它编码进 MIT 帧。若 Kp 一步跳到 20，电机看到
+    #     tau = Kp·(0 − p_actual)
+    # 实测偏差：shoulder_roll 1.456 rad、elbow_pitch 12.314 rad
+    # → 29 N·m / 246 N·m（额定仅 5 N·m）→ 冲过限位顶死、上报堵转过载。
+    #
+    # 斜坡让位置目标与增益**同步**从 0 升起：
+    #     p_des = (1−alpha)·实测位置 + alpha·捕获目标
+    #     k     = alpha·Kp
+    # alpha=0 时偏差为 0、增益为 0 → 第一拍力矩恒为 0，不可能冲出去。
+    # 重力前馈同样乘 alpha：切进来时 τ_ff 从 0 平滑升到满值。
+    #
+    # 0.5 s 是手感与安全的折中：太快没保护作用，太慢像"扶不住"。
+    # 置 0 = 关闭（会打 WARN），仅调试用。
+    ramp_duration: 0.5
+
+# ---------------------------------------------------------------------------
+# 2 TRACKING —— 跟踪命令（使能控制）
+# ---------------------------------------------------------------------------
+#
+# 订阅 ~/command，跟随上层命令。唯一接受指令的模式。
+#
+# ✅ 组内任意时刻可进（MIT 组 0/1/2 自由切换，无需先经 HOLD）。
+tracking_controller:
+  ros__parameters:
+    # ⚠️ joints 不在这里配置 —— 由 launch 按 mode 注入（唯一事实来源）。
+    #    见 lite_bringup.launch.py 的 canonical_joints / cm_params。
+    #    在这里再写一份会**覆盖**注入值，且两份必然漂移。
+    # 陈旧命令策略：数据源超时未发命令时怎么办。
+    #
+    #   passive（默认）—— 写全 0 = **松劲**。数据源挂了就让机械臂软下来。
+    #   hold            —— 沿用最后一帧。⚠️ 意味着"操作员松手后机械臂
+    #                      继续发力"，遥操场景下通常不是你要的。
+    stale_command_policy: passive
+    stale_command_timeout_ms: 100
+
+# ===========================================================================
+# 使用
+# ===========================================================================
+#
+# 1) 启动（三个控制器被加载，只激活 zero_torque）
+#      ros2 launch lite_bringup lite_bringup.launch.py mode:=arms
+#
+# 2) 查询当前模式
+#      ros2 service call /lite_bridge/get_status \
+#          robstride_msgs/srv/GetBridgeStatus "{}"
+#
+# 3) 切到 HOLD（锁在当前位置）
+#      ros2 service call /lite_bridge/set_mode \
+#          robstride_msgs/srv/SetMode "{protocol: 255, mode: 1}"   # 255 = 沿用当前协议
+#
+# 4) 切到 TRACKING（开始跟随命令）
+#      ros2 service call /lite_bridge/set_mode \
+#          robstride_msgs/srv/SetMode "{protocol: 255, mode: 2}"
+#
+# 5) 任何时候想变软（安全方向，总是允许）
+#      ros2 service call /lite_bridge/set_mode \
+#          robstride_msgs/srv/SetMode "{protocol: 255, mode: 0}"
+#
+# ✅ 从 ZERO_TORQUE 可直接切 TRACKING —— 组内自由切换，无需先经 HOLD。
+#    force 仅为接口兼容保留，当前无实际作用。

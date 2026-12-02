@@ -1,0 +1,194 @@
+<?xml version='1.0' encoding='utf-8'?>
+<mujoco model="bar_lite_arms_grippers">
+  <compiler angle="radian" meshdir="../meshes/" />
+  <option timestep="0.001" integrator="implicitfast" solver="Newton" cone="elliptic" impratio="10" />
+  <visual>
+    <headlight ambient="0.7 0.7 0.7" diffuse="0.25 0.25 0.25" specular="0.1 0.1 0.1" />
+    <map znear="0.01" />
+  </visual>
+  <asset>
+    <mesh name="left_gripper_finger_left_link_collision" file="left_gripper_finger_left_link_collision.stl" />
+    <mesh name="right_gripper_finger_left_link_collision" file="right_gripper_finger_left_link_collision.stl" />
+    <mesh name="left_gripper_finger_right_link_collision" file="left_gripper_finger_right_link_collision.stl" />
+    <mesh name="right_gripper_finger_right_link_collision" file="right_gripper_finger_right_link_collision.stl" />
+    <mesh name="right_wrist_yaw_motor_link_visual_mujoco" file="right_wrist_yaw_motor_link_visual_mujoco.stl" />
+    <mesh name="left_wrist_yaw_motor_link_visual_mujoco" file="left_wrist_yaw_motor_link_visual_mujoco.stl" />
+    <mesh name="left_elbow_pitch_link_visual" file="left_elbow_pitch_link_visual.stl" />
+    <mesh name="left_shoulder_pitch_link_visual" file="left_shoulder_pitch_link_visual.stl" />
+    <mesh name="left_shoulder_roll_link_visual" file="left_shoulder_roll_link_visual.stl" />
+    <mesh name="left_shoulder_yaw_link_visual" file="left_shoulder_yaw_link_visual.stl" />
+    <mesh name="left_wrist_roll_link_visual" file="left_wrist_roll_link_visual.stl" />
+    <mesh name="left_gripper_finger_left_link_visual" file="left_gripper_finger_left_link_visual.stl" />
+    <mesh name="right_gripper_finger_left_link_visual" file="right_gripper_finger_left_link_visual.stl" />
+    <mesh name="left_gripper_finger_right_link_visual" file="left_gripper_finger_right_link_visual.stl" />
+    <mesh name="right_gripper_finger_right_link_visual" file="right_gripper_finger_right_link_visual.stl" />
+    <mesh name="right_elbow_pitch_link_visual" file="right_elbow_pitch_link_visual.stl" />
+    <mesh name="right_shoulder_pitch_link_visual" file="right_shoulder_pitch_link_visual.stl" />
+    <mesh name="right_shoulder_roll_link_visual" file="right_shoulder_roll_link_visual.stl" />
+    <mesh name="right_shoulder_yaw_link_visual" file="right_shoulder_yaw_link_visual.stl" />
+    <mesh name="left_wrist_pitch_link_visual" file="left_wrist_pitch_link_visual.stl" />
+    <mesh name="right_wrist_pitch_link_visual" file="right_wrist_pitch_link_visual.stl" />
+    <mesh name="right_wrist_roll_motor_link_visual" file="right_wrist_roll_motor_link_visual.stl" />
+    <mesh name="world_root_visual_mujoco" file="world_root_visual_mujoco.stl" />
+  </asset>
+  <worldbody>
+    <geom size="0.054721 0.104721" pos="-1.93712e-06 -0.0142972 0.759187" quat="-2.05103e-10 0 3.67321e-06 1" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+    <geom size="0.084 0.045 0.08" pos="-3.7e-06 -0.006508 0.952301" type="box" rgba="0.35 0.35 0.35 0.25" group="3" />
+    <geom name="world_root_visual_0" type="mesh" mesh="world_root_visual_mujoco" contype="0" conaffinity="0" density="0" group="1" rgba="0.92156863 0.92156863 0.92156863 1.00000000" />
+    <site name="head_camera_link" size="0.01" rgba="0.1 0.4 1 0.6" pos="-1.937121605e-06 -0.1082753717 1.010000795" quat="5.2025876e-09 -1.25600277e-08 -0.9238781338 0.382686809" />
+    <body name="left_shoulder_pitch_link" pos="0.0496222 -0.00799693 0.79288" quat="-0.0129972 0.0861812 -0.148587 -0.985051">
+      <inertial pos="-0.017422 0.0100505 0.0023346" mass="4.97e-05" diaginertia="0.0001 0.0001 0.0001" />
+      <joint name="left_shoulder_pitch" pos="0 0 0" axis="-1 0 0" range="-3.14159 0.785398" actuatorfrcrange="-17 17" armature="0.009" damping="0.1" frictionloss="0.1" />
+      <geom size="0.03 0.03" pos="-0.0408173 -0.0001475 -0.0003191" quat="0.810963 0.585097 0 0" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+      <geom name="left_shoulder_pitch_link_visual_0" type="mesh" mesh="left_shoulder_pitch_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.77254902 0.16470588 0.18823529 1.00000000" />
+      <body name="left_shoulder_roll_link" pos="-0.041 0.0256554 -0.00791966" quat="0.239284 -0.0360963 0.959426 -0.144716">
+        <inertial pos="0.0402802 -0.01516 -0.0119022" mass="9.48e-05" diaginertia="0.0001 0.0001 0.0001" />
+        <joint name="left_shoulder_roll" pos="0 0 0" axis="0 1 0" range="-1.57079 1.91986" actuatorfrcrange="-14 14" armature="0.009" damping="0.1" frictionloss="0.1" />
+        <geom size="0.03 0.05" pos="0.0911512 -0.0269397 -0.0299579" quat="0.581683 -6.20925e-09 0.813415 -6.20925e-09" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+        <geom name="left_shoulder_roll_link_visual_0" type="mesh" mesh="left_shoulder_roll_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.84705882 0.52549020 0.03137255 1.00000000" />
+        <body name="left_shoulder_yaw_link" pos="0.114882 -0.0270998 -0.0373459" quat="-0.152736 -0.0341422 0.963891 -0.215454">
+          <inertial pos="-0.0338829 0.0029572 0.0055402" mass="0.0001271" diaginertia="0.0001 0.0001 0.0001" />
+          <joint name="left_shoulder_yaw" pos="0 0 0" axis="1 0 0" range="-1.5708 1.5708" actuatorfrcrange="-14 14" armature="0.009" damping="0.1" frictionloss="0.1" />
+          <geom size="0.03 0.03" pos="-0.0810676 0.0076647 -0.0043353" quat="0.974233 -0.225543 0 0" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+          <geom name="left_shoulder_yaw_link_visual_0" type="mesh" mesh="left_shoulder_yaw_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.10196078 0.10588235 0.12549020 1.00000000" />
+          <body name="left_elbow_pitch_link" pos="-0.08 0.0204804 0.0200369" quat="0.88608 -0.198058 -0.0914219 -0.408995">
+            <inertial pos="-0.0146726 -0.0332905 -0.013722" mass="9.64e-05" diaginertia="0.0001 0.0001 0.0001" />
+            <joint name="left_elbow_pitch" pos="0 0 0" axis="0 0 1" range="-2.3562 0" actuatorfrcrange="-14 14" armature="0.009" damping="0.1" frictionloss="0.1" />
+            <geom name="left_elbow_pitch_link_visual_0" type="mesh" mesh="left_elbow_pitch_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.94117647 0.96078431 0.97647059 1.00000000" />
+            <body name="left_wrist_yaw_motor_link" pos="-0.0339087 -0.0551924 -0.0271" quat="0.663517 0.244429 0.663517 -0.244427">
+              <inertial pos="-0.0001343 -0.0214752 -4.9e-06" mass="2.54e-05" diaginertia="0.0001 0.0001 0.0001" />
+              <joint name="left_wrist_yaw" pos="0 0 0" axis="0 1 0" range="-1.57079 1.57079" actuatorfrcrange="-4 4" armature="0.005" damping="0.1" frictionloss="0.1" />
+              <geom size="0.03 0.06" pos="1.09314e-07 -0.0297598 0" quat="-0.499999 0.499999 0.500002 0.499999" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+              <geom name="left_wrist_yaw_motor_link_visual_0" type="mesh" mesh="left_wrist_yaw_motor_link_visual_mujoco" contype="0" conaffinity="0" density="0" group="1" rgba="0.76470588 0.15294118 0.16862745 1.00000000" />
+              <body name="left_wrist_roll_link" pos="-0.0259995 -0.137 -6.89933e-08" quat="-0.145361 0.692003 0.692006 0.145362">
+                <inertial pos="0.0068741 0.026505 -0.0140495" mass="1.65e-05" diaginertia="0.0001 0.0001 0.0001" />
+                <joint name="left_wrist_roll" pos="0 0 0" axis="0 -1 0" range="-0.698133 0.698133" actuatorfrcrange="-4 4" armature="0.005" damping="0.1" frictionloss="0.1" />
+                <geom size="0.026 0.0225" pos="-0.000629479 0.0249693 -0.000422814" quat="0.978642 0 -0.205571 0" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+                <geom name="left_wrist_roll_link_visual_0" type="mesh" mesh="left_wrist_roll_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.10196078 0.09411765 0.13725490 1.00000000" />
+                <body name="left_wrist_pitch_link" pos="-0.00905314 0.026 0.0205983" quat="0.347393 0.192184 -0.0729708 -0.914909">
+                  <inertial pos="0.0231804 -0.0205731 -0.0112545" quat="0.679613 0.611179 0.271279 0.301654" mass="2.7402e-05" diaginertia="0.0003 0.0003 0.0003" />
+                  <joint name="left_wrist_pitch" pos="0 0 0" axis="0 0 1" range="-0.7854 0.7854" actuatorfrcrange="-4 4" armature="0.005" damping="0.1" frictionloss="0.1" />
+                  <geom size="0.02 0.02 0.005" pos="0.120881 -0.111789 0.0280089" quat="0.847599 -0.335595 -0.186232 0.366429" type="box" rgba="0.35 0.35 0.35 0.25" group="3" />
+                  <geom size="0.005 0.09" pos="0.0769091 -0.068513 -0.0175482" quat="0.259609 0.242092 0.637584 0.683726" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+                  <geom size="0.023 0.02" pos="0.0526454 -0.0468906 -0.0185382" quat="0.634411 0.654652 0.267269 0.312283" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+                  <geom name="left_wrist_pitch_link_visual_0" type="mesh" mesh="left_wrist_pitch_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.47843137 0.45098039 0.47843137 1.00000000" />
+                  <site name="left_wrist_camera_link" size="0.01" rgba="0.1 0.4 1 0.6" pos="0.1237537251 -0.1140010331 0.02440096001" quat="0.1862315115 -0.3664291447 0.8475987327 -0.3355948367" />
+                  <site name="left_gripper_tip_middle_link" size="0.01" rgba="0.1 0.4 1 0.6" pos="0.1260019346 -0.1111205665 -0.01849347726" quat="0.6344112082 0.6546519726 0.267268829 0.3122828634" />
+                  <body name="left_gripper_finger_left_link" pos="0.104096 -0.0458591 -0.0125879" quat="0.634411 0.654652 0.267269 0.312283">
+                    <inertial pos="-0.01125 -0.0034914 0.0017499" mass="1.9e-06" diaginertia="0.0001 0.0001 0.0001" />
+                    <joint name="left_gripper" pos="0 0 0" axis="1 0 0" type="slide" range="0 0.047" actuatorfrcrange="-4 4" armature="0.001" damping="0.02" frictionloss="0.01" />
+                    <geom type="mesh" rgba="0.35 0.35 0.35 0.25" mesh="left_gripper_finger_left_link_collision" group="3" />
+                    <geom name="left_gripper_finger_left_link_visual_0" type="mesh" mesh="left_gripper_finger_left_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.84705882 0.52549020 0.03137255 1.00000000" />
+                  </body>
+                  <body name="left_gripper_finger_right_link" pos="0.0574186 -0.0984639 -0.0175057" quat="0.634411 0.654652 0.267269 0.312283">
+                    <inertial pos="0.01125 -0.0034914 0.0017499" mass="1.9e-06" diaginertia="0.0001 0.0001 0.0001" />
+                    <joint name="left_gripper_passive_joint" pos="0 0 0" axis="-1 0 0" type="slide" range="0 0.047" armature="0.001" damping="0.02" frictionloss="0.01" />
+                    <geom type="mesh" rgba="0.35 0.35 0.35 0.25" mesh="left_gripper_finger_right_link_collision" group="3" />
+                    <geom name="left_gripper_finger_right_link_visual_0" type="mesh" mesh="left_gripper_finger_right_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.84705882 0.52549020 0.03137255 1.00000000" />
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+    <body name="right_shoulder_pitch_link" pos="-0.0496261 -0.00779694 0.79288" quat="0.0112774 0.0864231 -0.128873 0.987824">
+      <inertial pos="0.017422 0.0072834 0.0073085" mass="4.97e-05" diaginertia="0.0001 0.0001 0.0001" />
+      <joint name="right_shoulder_pitch" pos="0 0 0" axis="-1 0 0" range="-3.14159 0.785398" actuatorfrcrange="-17 17" armature="0.009" damping="0.1" frictionloss="0.1" />
+      <geom size="0.03 0.03" pos="0.0408556 -0.0013229 -0.0002332" quat="0.789992 -0.613117 0 0" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+      <geom name="right_shoulder_pitch_link_visual_0" type="mesh" mesh="right_shoulder_pitch_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.77254902 0.16470588 0.18823529 1.00000000" />
+      <body name="right_shoulder_roll_link" pos="0.0409998 0.0252748 0.00670922" quat="0.921421 0.120211 0.366398 0.0478054">
+        <inertial pos="0.0354428 -0.0143616 0.0220107" mass="9.54e-05" diaginertia="0.0001 0.0001 0.0001" />
+        <joint name="right_shoulder_roll" pos="0 0 0" axis="0 1 0" range="-1.91986 1.57079" actuatorfrcrange="-14 14" armature="0.009" damping="0.1" frictionloss="0.1" />
+        <geom size="0.03 0.05" pos="0.0810147 -0.0248544 0.0537949" quat="0.879969 0 0.475032 0" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+        <geom name="right_shoulder_roll_link_visual_0" type="mesh" mesh="right_shoulder_roll_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.84705882 0.52549020 0.03137255 1.00000000" />
+        <body name="right_shoulder_yaw_link" pos="0.100885 -0.0263998 0.0664449" quat="0.683411 0.671207 -0.204835 0.201179">
+          <inertial pos="0.0338839 0.0062782 -0.0002046" mass="0.0001271" diaginertia="0.0001 0.0001 0.0001" />
+          <joint name="right_shoulder_yaw" pos="0 0 0" axis="-1 0 0" range="-1.5708 1.5708" actuatorfrcrange="-14 14" armature="0.009" damping="0.1" frictionloss="0.1" />
+          <geom size="0.03 0.03" pos="0.0799504 0 -0.0092276" quat="0.707107 0.707107 0 0" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+          <geom name="right_shoulder_yaw_link_visual_0" type="mesh" mesh="right_shoulder_yaw_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.10196078 0.10588235 0.12549020 1.00000000" />
+          <body name="right_elbow_pitch_link" pos="0.08 0.0270258 -0.00951448" quat="0.713251 -0.700512 0.0165111 0.0168102">
+            <inertial pos="0.0340985 -0.0119819 -0.0129345" mass="9.71e-05" diaginertia="0.0001 0.0001 0.0001" />
+            <joint name="right_elbow_pitch" pos="0 0 0" axis="0 0 1" range="0 2.3562" actuatorfrcrange="-14 14" armature="0.009" damping="0.1" frictionloss="0.1" />
+            <geom name="right_elbow_pitch_link_visual_0" type="mesh" mesh="right_elbow_pitch_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.94117647 0.96078431 0.97647059 1.00000000" />
+            <body name="right_wrist_yaw_motor_link" pos="0.0634578 -0.0130041 -0.0264" quat="-1.52267e-06 0.690249 -0.723572 -2.38789e-06">
+              <inertial pos="-0.0001343 -0.0214752 -4.9e-06" mass="2.54e-05" diaginertia="0.0001 0.0001 0.0001" />
+              <joint name="right_wrist_yaw" pos="0 0 0" axis="0 1 0" range="-1.5708 1.5708" actuatorfrcrange="-4 4" armature="0.005" damping="0.1" frictionloss="0.1" />
+              <geom size="0.03 0.06" pos="-1.22156e-07 -0.033256 0" quat="0.707107 0.707107 -3.87961e-06 -1.28227e-06" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+              <geom name="right_wrist_yaw_motor_link_visual_0" type="mesh" mesh="right_wrist_yaw_motor_link_visual_mujoco" contype="0" conaffinity="0" density="0" group="1" rgba="0.76470588 0.15294118 0.16862745 1.00000000" />
+              <body name="right_wrist_roll_motor_link" pos="-4.07726e-07 -0.137 -0.026" quat="0.481077 0.481079 -0.518233 -0.518231">
+                <inertial pos="0.0006071 0.0259549 0.0117595" mass="1.21e-05" diaginertia="0.0001 0.0001 0.0001" />
+                <joint name="right_wrist_roll" pos="0 0 0" axis="0 1 0" range="-0.698132 0.698132" actuatorfrcrange="-4 4" armature="0.005" damping="0.1" frictionloss="0.1" />
+                <geom size="0.026 0.022501" pos="0.0012916 0.0269225 -0.000746" quat="0.99931 0 0.0371518 0" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+                <geom name="right_wrist_roll_motor_link_visual_0" type="mesh" mesh="right_wrist_roll_motor_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.10196078 0.09411765 0.13725490 1.00000000" />
+                <body name="right_wrist_pitch_link" pos="0.0016707 0.026 0.0224379" quat="0.980025 0.00726387 0.0364348 0.195372">
+                  <inertial pos="0.0286227 -0.011888 -0.0112545" quat="0.620471 0.558359 0.368364 0.40934" mass="2.7402e-05" diaginertia="0.0003 0.0003 0.0003" />
+                  <joint name="right_wrist_pitch" pos="0 0 0" axis="0 0 1" range="-0.785399 0.785399" actuatorfrcrange="-4 4" armature="0.005" damping="0.1" frictionloss="0.1" />
+                  <geom size="0.02 0.02 0.005" pos="0.151337 -0.0663161 0.0273594" quat="0.775344 -0.30018 -0.239157 0.501535" type="box" rgba="0.35 0.35 0.35 0.25" group="3" />
+                  <geom size="0.005 0.09" pos="0.0950996 -0.0395609 -0.0176151" quat="0.142983 0.133336 0.668837 0.717241" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+                  <geom size="0.023 0.02" pos="0.0651106 -0.0270343 -0.0186049" quat="0.574043 0.601448 0.371835 0.412883" type="cylinder" rgba="0.35 0.35 0.35 0.25" group="3" />
+                  <geom name="right_wrist_pitch_link_visual_0" type="mesh" mesh="right_wrist_pitch_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.47843137 0.45098039 0.47843137 1.00000000" />
+                  <site name="right_wrist_camera_link" size="0.01" rgba="0.1 0.4 1 0.6" pos="0.1542184407 -0.06728357609 0.02433415705" quat="0.2391567348 -0.5015348523 0.7753441774 -0.3001803702" />
+                  <site name="right_gripper_tip_middle_link" size="0.01" rgba="0.1 0.4 1 0.6" pos="0.1551621984 -0.06441037825 -0.01860434352" quat="0.5740433137 0.6014484561 0.3718354298 0.412883085" />
+                  <body name="right_gripper_finger_left_link" pos="0.113422 -0.00925497 -0.0126528" quat="0.574043 0.601448 0.371835 0.412883">
+                    <inertial pos="-0.01125 -0.0034914 0.0017499" mass="1.9e-06" diaginertia="0.0001 0.0001 0.0001" />
+                    <joint name="right_gripper" pos="0 0 0" axis="1 0 0" type="slide" range="0 0.047" actuatorfrcrange="-4 4" armature="0.001" damping="0.02" frictionloss="0.01" />
+                    <geom type="mesh" rgba="0.35 0.35 0.35 0.25" mesh="right_gripper_finger_left_link_collision" group="3" />
+                    <geom name="right_gripper_finger_left_link_visual_0" type="mesh" mesh="right_gripper_finger_left_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.84705882 0.52549020 0.03137255 1.00000000" />
+                  </body>
+                  <body name="right_gripper_finger_right_link" pos="0.0864432 -0.0742309 -0.0175725" quat="0.574043 0.601448 0.371835 0.412883">
+                    <inertial pos="0.01125 -0.0034914 0.0017499" mass="1.9e-06" diaginertia="0.0001 0.0001 0.0001" />
+                    <joint name="right_gripper_passive_joint" pos="0 0 0" axis="-1 0 0" type="slide" range="0 0.047" armature="0.001" damping="0.02" frictionloss="0.01" />
+                    <geom type="mesh" rgba="0.35 0.35 0.35 0.25" mesh="right_gripper_finger_right_link_collision" group="3" />
+                    <geom name="right_gripper_finger_right_link_visual_0" type="mesh" mesh="right_gripper_finger_right_link_visual" contype="0" conaffinity="0" density="0" group="1" rgba="0.84705882 0.52549020 0.03137255 1.00000000" />
+                  </body>
+                </body>
+              </body>
+            </body>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="left_shoulder_pitch_link" body2="left_shoulder_roll_link" />
+    <exclude body1="left_shoulder_roll_link" body2="left_shoulder_yaw_link" />
+    <exclude body1="left_shoulder_yaw_link" body2="left_elbow_pitch_link" />
+    <exclude body1="left_elbow_pitch_link" body2="left_wrist_yaw_motor_link" />
+    <exclude body1="left_wrist_yaw_motor_link" body2="left_wrist_roll_link" />
+    <exclude body1="left_wrist_roll_link" body2="left_wrist_pitch_link" />
+    <exclude body1="right_shoulder_pitch_link" body2="right_shoulder_roll_link" />
+    <exclude body1="right_shoulder_roll_link" body2="right_shoulder_yaw_link" />
+    <exclude body1="right_shoulder_yaw_link" body2="right_elbow_pitch_link" />
+    <exclude body1="right_elbow_pitch_link" body2="right_wrist_yaw_motor_link" />
+    <exclude body1="right_wrist_yaw_motor_link" body2="right_wrist_roll_motor_link" />
+    <exclude body1="right_wrist_roll_motor_link" body2="right_wrist_pitch_link" />
+    <exclude body1="left_wrist_pitch_link" body2="left_gripper_finger_left_link" />
+    <exclude body1="right_wrist_pitch_link" body2="right_gripper_finger_left_link" />
+    <exclude body1="left_wrist_pitch_link" body2="left_gripper_finger_right_link" />
+    <exclude body1="right_wrist_pitch_link" body2="right_gripper_finger_right_link" />
+  </contact>
+  <equality>
+    <joint joint1="left_gripper_passive_joint" joint2="left_gripper" polycoef="0 1 0 0 0" />
+    <joint joint1="right_gripper_passive_joint" joint2="right_gripper" polycoef="0 1 0 0 0" />
+  </equality>
+  <actuator>
+    <motor name="left_shoulder_pitch" joint="left_shoulder_pitch" forcerange="-17 17" />
+    <motor name="left_shoulder_roll" joint="left_shoulder_roll" forcerange="-14 14" />
+    <motor name="left_shoulder_yaw" joint="left_shoulder_yaw" forcerange="-14 14" />
+    <motor name="left_elbow_pitch" joint="left_elbow_pitch" forcerange="-14 14" />
+    <motor name="left_wrist_yaw" joint="left_wrist_yaw" forcerange="-4 4" />
+    <motor name="left_wrist_roll" joint="left_wrist_roll" forcerange="-4 4" />
+    <motor name="left_wrist_pitch" joint="left_wrist_pitch" forcerange="-4 4" />
+    <motor name="right_shoulder_pitch" joint="right_shoulder_pitch" forcerange="-17 17" />
+    <motor name="right_shoulder_roll" joint="right_shoulder_roll" forcerange="-14 14" />
+    <motor name="right_shoulder_yaw" joint="right_shoulder_yaw" forcerange="-14 14" />
+    <motor name="right_elbow_pitch" joint="right_elbow_pitch" forcerange="-14 14" />
+    <motor name="right_wrist_yaw" joint="right_wrist_yaw" forcerange="-4 4" />
+    <motor name="right_wrist_roll" joint="right_wrist_roll" forcerange="-4 4" />
+    <motor name="right_wrist_pitch" joint="right_wrist_pitch" forcerange="-4 4" />
+    <motor name="left_gripper" joint="left_gripper" forcerange="-4 4" />
+    <motor name="right_gripper" joint="right_gripper" forcerange="-4 4" />
+  </actuator>
+</mujoco>

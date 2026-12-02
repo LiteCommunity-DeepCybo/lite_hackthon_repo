@@ -1,0 +1,180 @@
+# lite_dynamics_calib 重力辨识结果
+# 由 `dynamics_calib identify` 生成，请勿手工编辑。
+#
+# ⚠️ 准静态下**只有一阶矩 m·c 必然可辨识**：
+#    重力势能 U = Σ m_k·g·(o_k + R_k·c_k)_z，展开为
+#      · g·(R_k (m_k·c_k))_z —— 只依赖一阶矩
+#      · m_k·g·(o_k)_z      —— 依赖质量，但仅当该连杆原点会随
+#                              近端关节垂直移动时才随 q 变化
+#    因此 mass 只在部分连杆上可辨识（如肩 pitch 连杆原点固定在
+#    基座上，其 mass 与 mx 列在数据上恒为 0）。
+#    未列出的分量 = 不可辨识，取任何值都不影响 g(q)。
+#
+# ⚠️ 参数本身**不唯一**（实测 rank 28 / 68，条件数可见 solver.rank）。
+#    零空间里的分量取值由求解器边界或 prior 决定，**不是物理量** ——
+#    例如某个 gripper 连杆的 mass 可能明显偏大。
+#    但 (mass, first_moment) **成对使用**时，g(q) 的预测是唯一的：
+#    把两者一起写回模型再 rnea，可精确复现辨识结果（已验证 |rnea(θ)−Wθ|=0）。
+#    ⇒ 运行时请**成对**使用这两个字段，不要单独解读 mass 或 com。
+schema: 1
+generated: 2026-10-23T07:27:38+00:00
+source:
+  data_file: /data/lite_dynamics_calib/src/lite_dynamics_calib/results/calibration_data.jsonl
+  points_used: 74
+  model_hash: f4906b2df83833e7752d3fb2119c3e3bcc9a21424761a8944da11bc81eb47a2b
+  plan_digest: d8c49613b4744015e83470974539078c193ee251866ce669d74d2a8cf6d76d22
+solver:
+  method: bounded
+  parameters_available: 68
+  rank: 42
+  condition: 197.2
+  train_rmse_nm: 0.099976
+  holdout_rmse_nm: 0.091455
+  r_squared: 0.991067
+  holdout:
+    points: 15
+    seed: 0
+  cleaning:
+    kept: 74
+    dropped: 0
+    max_std_nm: 0.1625
+links:
+  left_elbow_pitch:
+    identified: [mass, mx, my, mz]
+    first_moment: [0.121055, 0.151655, -0.085988]
+    mass: 0.769601
+    com: [0.157296, 0.197057, -0.111730]
+  left_gripper:
+    identified: [mass, mx, my, mz]
+    first_moment: [0.120336, 0.052631, -0.136851]
+    mass: 0.750225
+    com: [0.160400, 0.070154, -0.182413]
+  left_gripper_passive_joint:
+    identified: [mass, mx, my, mz]
+    first_moment: [0.075008, -0.223314, 0.043385]
+    mass: 0.859982
+    com: [0.087221, -0.259673, 0.050448]
+  left_shoulder_pitch:
+    identified: [my, mz]
+    first_moment: [0.000000, -0.159109, 0.084927]
+    mass: null          # 该连杆质量不可辨识
+  left_shoulder_roll:
+    identified: [mass, mx, my, mz]
+    first_moment: [-0.269017, 0.109149, 0.154938]
+    mass: 1.521656
+    com: [-0.176792, 0.071730, 0.101822]
+  left_shoulder_yaw:
+    identified: [mass, mx, my, mz]
+    first_moment: [0.203633, 0.025012, 0.053715]
+    mass: 0.677454
+    com: [0.300586, 0.036920, 0.079290]
+  left_wrist_pitch:
+    identified: [mass, mx, my, mz]
+    first_moment: [-0.169234, -0.121794, -0.071683]
+    mass: 0.689051
+    com: [-0.245605, -0.176757, -0.104031]
+  left_wrist_roll:
+    identified: [mass, mx, my, mz]
+    first_moment: [-0.075531, 0.189480, 0.182430]
+    mass: 0.601205
+    com: [-0.125633, 0.315167, 0.303440]
+  left_wrist_yaw:
+    identified: [mass, mx, my, mz]
+    first_moment: [-0.181185, 0.260902, -0.004770]
+    mass: 0.577475
+    com: [-0.313754, 0.451798, -0.008260]
+  right_elbow_pitch:
+    identified: [mass, mx, my, mz]
+    first_moment: [-0.173355, -0.017360, -0.014121]
+    mass: 1.047997
+    com: [-0.165415, -0.016565, -0.013474]
+  right_gripper:
+    identified: [mass, mx, my, mz]
+    first_moment: [0.034982, -0.201238, -0.006525]
+    mass: 0.017924
+    com: [1.951673, -11.227352, -0.364044]
+  right_gripper_passive_joint:
+    identified: [mass, mx, my, mz]
+    first_moment: [0.034982, -0.201238, -0.006525]
+    mass: 0.735829
+    com: [0.047540, -0.273485, -0.008868]
+  right_shoulder_pitch:
+    identified: [my, mz]
+    first_moment: [0.000000, 0.044580, 0.041118]
+    mass: null          # 该连杆质量不可辨识
+  right_shoulder_roll:
+    identified: [mass, mx, my, mz]
+    first_moment: [-0.189461, -0.106122, -0.256474]
+    mass: 0.999723
+    com: [-0.189514, -0.106151, -0.256545]
+  right_shoulder_yaw:
+    identified: [mass, mx, my, mz]
+    first_moment: [-0.259383, -0.015763, 0.001658]
+    mass: 0.900979
+    com: [-0.287891, -0.017495, 0.001840]
+  right_wrist_pitch:
+    identified: [mass, mx, my, mz]
+    first_moment: [-0.058191, -0.054702, 0.206723]
+    mass: 0.802464
+    com: [-0.072516, -0.068168, 0.257610]
+  right_wrist_roll:
+    identified: [mass, mx, my, mz]
+    first_moment: [0.007317, 0.063109, 0.162434]
+    mass: 0.880349
+    com: [0.008311, 0.071687, 0.184511]
+  right_wrist_yaw:
+    identified: [mass, mx, my, mz]
+    first_moment: [-0.007529, 0.186606, -0.044491]
+    mass: 0.811565
+    com: [-0.009277, 0.229934, -0.054821]
+per_joint_rmse_nm:
+  left_shoulder_pitch: 0.087748
+  left_shoulder_roll: 0.092608
+  left_shoulder_yaw: 0.095968
+  left_elbow_pitch: 0.140525
+  left_wrist_yaw: 0.073523
+  left_wrist_roll: 0.037649
+  left_wrist_pitch: 0.046726
+  right_shoulder_pitch: 0.117261
+  right_shoulder_roll: 0.116505
+  right_shoulder_yaw: 0.139382
+  right_elbow_pitch: 0.180499
+  right_wrist_yaw: 0.030707
+  right_wrist_roll: 0.049662
+  right_wrist_pitch: 0.054341
+# 每关节常数偏置（N·m）：力矩读数零偏 + 常摩擦的经验项。
+# ⚠️ 官方 `gravity_calibration.py` 的模型就是 a·sin+b·cos+**offset**，
+#    纯 Pinocchio 模型没有这一项。**不是**刚体动力学参数，
+#    运行时按 `tau_ff = rnea(q,0,0) + offset` 直接相加。
+# ⚠️ 它随【哪一轮采集】变化（实测两轮之间肩 roll 差 0.1~0.3 N·m），
+#    所以换一轮标定就要重新辨识。
+offsets_nm:
+  left_shoulder_pitch: -0.004028
+  left_shoulder_roll: 0.102255
+  left_shoulder_yaw: 0.051348
+  left_elbow_pitch: -0.168993
+  left_wrist_yaw: -0.112631
+  left_wrist_roll: -0.045644
+  left_wrist_pitch: 0.047293
+  right_shoulder_pitch: 0.044400
+  right_shoulder_roll: 0.144946
+  right_shoulder_yaw: 0.139371
+  right_elbow_pitch: 0.019107
+  right_wrist_yaw: -0.023476
+  right_wrist_roll: -0.041439
+  right_wrist_pitch: 0.103490
+baseline_sin_cos:
+  left_shoulder_pitch: {sin: 4.7376, cos: 0.0503, offset: -0.5258, rmse: 0.5896}
+  left_shoulder_roll: {sin: 0.7823, cos: 5.8690, offset: 0.1698, rmse: 0.2528}
+  left_shoulder_yaw: {sin: -0.1384, cos: 0.8349, offset: -0.4860, rmse: 0.1751}
+  left_elbow_pitch: {sin: 1.0930, cos: 0.4782, offset: -0.6429, rmse: 0.5216}
+  left_wrist_yaw: {sin: -0.0667, cos: -0.2799, offset: 0.1426, rmse: 0.0668}
+  left_wrist_roll: {sin: 0.2920, cos: -0.8820, offset: 0.7442, rmse: 0.1139}
+  left_wrist_pitch: {sin: 0.2872, cos: 0.7084, offset: -0.5341, rmse: 0.0586}
+  right_shoulder_pitch: {sin: 4.8991, cos: 0.3629, offset: -0.6103, rmse: 0.6866}
+  right_shoulder_roll: {sin: 1.2364, cos: -5.9312, offset: -0.0484, rmse: 0.1954}
+  right_shoulder_yaw: {sin: -0.1435, cos: 0.1180, offset: -0.1818, rmse: 0.1380}
+  right_elbow_pitch: {sin: 2.3386, cos: -0.1418, offset: -0.2886, rmse: 0.5662}
+  right_wrist_yaw: {sin: 0.0209, cos: -0.0342, offset: 0.0189, rmse: 0.0321}
+  right_wrist_roll: {sin: 0.4237, cos: -0.8007, offset: 0.6733, rmse: 0.1193}
+  right_wrist_pitch: {sin: 0.2830, cos: 0.6639, offset: -0.6534, rmse: 0.0599}

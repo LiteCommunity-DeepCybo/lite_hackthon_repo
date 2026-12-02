@@ -1,0 +1,52 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>lite_bringup</name>
+  <version>0.1.0</version>
+  <description>
+    Lite 机器人启动包（仅 launch，无节点）。由 lite_core_controller 的
+    lite_canopen_bringup 移植而来，但改为启动本项目的私有协议驱动
+    （lite_driver/LiteDriverSystem，MIT 运控），不再使用 CANopen 传输层。
+  </description>
+  <maintainer email="teamlite@example.com">TeamLite DeepCybo</maintainer>
+  <license>Proprietary</license>
+
+  <!-- 本包是 ament_python，但**不含 Python 节点**：只装 launch 与 config。
+       原上层聚合节点 lite_mode_mux 的职责已由 lite_bridge 的
+       bridge_node（C++）吸收，其源码与 deprecated/ 一并移除。 -->
+  <buildtool_depend>ament_python</buildtool_depend>
+
+  <!-- calibration_file 的默认值指向 lite_calibration 安装的 calibration.yaml，
+       故是运行时依赖。 -->
+  <exec_depend>lite_calibration</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>robstride_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+
+  <!-- 被编排的各家节点 -->
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>joint_state_broadcaster</exec_depend>
+  <exec_depend>joint_trajectory_controller</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <exec_depend>xacro</exec_depend>
+
+  <!-- 本项目驱动与描述包 -->
+  <exec_depend>lite_description</exec_depend>
+  <exec_depend>lite_driver</exec_depend>
+  <!-- 状态机层：launch 起 bridge_node（整机模式编排 + 多源仲裁 + 协议选择） -->
+  <exec_depend>lite_bridge</exec_depend>
+  <!-- 关节状态补全器（C++）：已并入 lite_bridge，由上面的 exec_depend 覆盖。
+       替代 joint_state_publisher（rclpy 版，CPU 3.6~4.0% → 0.75%） -->
+  <!-- controller := csp 时加载 lite_controller/JointCommandController
+       （承接 bridge 的整机流式下发；与 arm_controller 互斥） -->
+  <exec_depend>lite_controller</exec_depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

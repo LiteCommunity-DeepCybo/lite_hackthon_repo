@@ -1,0 +1,221 @@
+# lite_controller 配置 —— 三态模式（三个控制器）
+#
+# ===========================================================================
+# 架构：「模式 = 哪个控制器在跑」
+# ===========================================================================
+#
+# 三个控制器占用**同一组 5 个 MIT 命令接口**，任一时刻只能有一个 active。
+# 切换由 mode_manager 节点调 controller_manager 的 switch_controller 完成。
+#
+#   0 ZERO_TORQUE  zero_torque_controller  5 接口全 0 = 零力矩 ← 带电但不出力
+#   1 HOLD         hold_controller         锁在当前位置        ← 抵抗外力
+#   2 TRACKING     tracking_controller     跟随 JointCommand   ← 使能控制
+#
+# ===========================================================================
+# 加载策略：三个都加载，只激活一个
+# ===========================================================================
+#
+# launch 用 spawner 把三个控制器都**加载**（--inactive，不激活），
+# 只激活 zero_torque_controller 作为启动默认。
+#
+# 为什么三个都预先加载：
+#   switch_controller 只能切**已加载**的控制器。若等要用时再 load，
+#   切换会多一跳（load 是慢操作，要实例化插件 + 配置），而模式切换应当
+#   是快速、可预测的。预加载的代价只是三个插件实例常驻内存。
+#
+# ⚠️ 加载顺序无关紧要，但**必须都加载**。mode_manager 的 set_mode 会检查
+#    目标控制器是否已加载，未加载则明确拒绝并列出已加载的控制器 ——
+#    不会给你一个"切换成功但其实没切"的假象。
+
+controller_manager:
+  ros__parameters:
+    update_rate: 100   # Hz
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    # --- 三个模式控制器 ---
+    zero_torque_controller:
+      type: lite_controller/ZeroTorqueController
+    hold_controller:
+      type: lite_controller/HoldController
+    tracking_controller:
+      type: lite_controller/TrackingController
+
+# ===========================================================================
+# 关节列表（三个控制器必须**完全一致**）
+# ===========================================================================
+#
+# ⚠️ 三个控制器的 joints 必须逐字相同、顺序相同。
+#
+#    原因：它们声明的是同一组命令接口。若某个控制器少写一个关节，
+#    switch_controller 时接口集合不匹配 —— STRICT 模式下整次切换失败。
+#    而且失败信息只说"接口占用冲突"，不会告诉你少写了哪个关节。
+#
+#    ⚠️ 三处必须逐字复制，**不能**用 YAML 锚点（&anchor / *ref）：
+#    ROS 2 的参数解析器（rcl）不支持锚点，会直接报
+#      "Sequences can only be values and not keys in params"
+#    而 Python 的 yaml.safe_load 能解析 —— 所以本地校验会通过、运行期才炸。
+#    这是个很隐蔽的坑，改列表时请三处一起改。
+
+
+# ---------------------------------------------------------------------------
+# 0 ZERO_TORQUE —— 松劲（上电默认）
+# ---------------------------------------------------------------------------
+#
+# 全 0：τ=0 且 Kp=Kd=0。电机可被手推动，不顶住。
+# 无需任何参数（除了 joints）—— 全 0 是无条件安全的。
+#
+# 硬件接线检查、装配、标定时用这一档。
+zero_torque_controller:
+  ros__parameters:
+    joints:
+      # --- 左臂（can0，id 11~17）---
+      - left_shoulder_pitch
+      - left_shoulder_roll
+      - left_shoulder_yaw
+      - left_elbow_pitch
+      - left_wrist_yaw
+      - left_wrist_roll
+      - left_wrist_pitch
+      # --- 右臂（can1，id 21~27）---
+      - right_shoulder_pitch
+      - right_shoulder_roll
+      - right_shoulder_yaw
+      - right_elbow_pitch
+      - right_wrist_yaw
+      - right_wrist_roll
+      - right_wrist_pitch
+
+# ---------------------------------------------------------------------------
+# 1 HOLD —— 保持位置 / 重力前馈零力拖动
+# ---------------------------------------------------------------------------
+#
+# ⚠️⚠️ 2026-11 变更：**本项目 MIT HOLD 已改为纯阻尼** ——
+#   gravity_comp_enabled=false、Kp=0、逐关节 Kd（launch 的 kd_per_arm 注入）。
+#   τ = −Kd·v，机械臂在自重下缓慢下沉；重力补偿由上层运控提供。
+#   权威配置见 lite_bringup/config/controllers_mit.yaml，本文件仅是模板。
+#
+# 下面描述的是**旧的**零力拖动方案（Kp=Kd=0 + 重力前馈），保留作参考：
+#   机械臂在任意姿态"失重"，单手可缓慢拖动，松手停住。
+# 传统硬保持：Kp=20 / Kd=1.0 + gravity_comp_enabled=false。
+#
+# ⚠️ Kp 是力矩的**乘数**：力矩 = Kp × (目标 − 实际)。
+#    给 Kp=500（协议量程）配一个 1 rad 的偏差 → 电机立刻输出满力矩。
+#    下面的 0/0 是"零力拖动"档；要做"抵抗外力"的硬保持再调回 20/1.0。
+#
+# ⚠️ 本文件只是**模板**。真正生效的是
+#    lite_bringup/config/controllers_mit.yaml（由 launch 加载）。
+hold_controller:
+  ros__parameters:
+    joints:
+      # --- 左臂（can0，id 11~17）---
+      - left_shoulder_pitch
+      - left_shoulder_roll
+      - left_shoulder_yaw
+      - left_elbow_pitch
+      - left_wrist_yaw
+      - left_wrist_roll
+      - left_wrist_pitch
+      # --- 右臂（can1，id 21~27）---
+      - right_shoulder_pitch
+      - right_shoulder_roll
+      - right_shoulder_yaw
+      - right_elbow_pitch
+      - right_wrist_yaw
+      - right_wrist_roll
+      - right_wrist_pitch
+
+    # --- Kp / Kd：数组 与 标量 是**两个独立参数**，二选一 ---
+    #     Kp:  stiffness（数组） / stiffness_scalar（标量）
+    #     Kd:  damping  （数组） / damping_scalar  （标量）
+    #   数组非空 ⇒ 用数组（长度须精确等于 joints，否则 configure 失败）；
+    #   数组键为空 ⇒ 用标量。⚠️ 不能写 `xxx: []`（ROS 2 不接受空序列）。
+    #   ⚠️ 本模板里的 joints 是 14 个；mode:=arms_grippers 是 16 个，
+    #      且顺序为 L臂7 → L夹爪 → R臂7 → R夹爪（夹爪不在末尾）。
+
+    # 位置环刚度 Kp。
+    stiffness_scalar: 0.0
+    # 速度环阻尼 Kd。零力拖动下它是**纯粘滞阻尼**（τ = ĝ(q) − Kd·v），
+    # 抑制微小扰动/残余重力矩造成的持续漂移；不产生回复力。
+    # 0.3~1.0 起步；小了加大、发粘/嗡嗡声则减小。
+    damping_scalar: 0.5
+    # 逐关节模板（14，用就取消注释；与 damping_scalar 二者只留一个更清楚）：
+    # damping: [0.6, 0.6, 0.4, 0.6, 0.4, 0.4, 0.4,
+    #           0.6, 0.6, 0.4, 0.6, 0.4, 0.4, 0.4]
+
+    # --- 重力前馈（零力拖动）---
+    # τ_ff = ratio·(ĝ(q) + offset)，写进 MIT 的 effort 字段。
+    # 标定文件随包安装：config/gravity/{inertia_params.yaml,lite_arm_model.urdf,
+    # joint_spec.yaml}。留空路径 = 用包内默认。
+    gravity_comp_enabled: true
+    gravity_feedforward_ratio: 1.0
+    # true = 强制 Kp=0、位置目标写 0；Kd 保留。姿态靠重力前馈 + 粘滞阻尼。
+    zero_force_drag: true
+    # 前馈力矩钳位兜底（逐关节优先取 joint_spec.yaml 的 max_safe_torque）。
+    torque_limit_scalar: 5.0
+
+    # 激活斜坡时长（秒）。防止切 HOLD 瞬间"上一个控制器的 position=0 +
+    # 满增益"造成满力矩冲向零位（实测 29~246 N·m，额定仅 5 N·m）。
+    # 前馈也乘 alpha，从 0 平滑升起。
+    ramp_duration: 0.5
+
+# ---------------------------------------------------------------------------
+# 2 TRACKING —— 跟踪命令（使能控制）
+# ---------------------------------------------------------------------------
+#
+# 订阅 ~/command，跟随上层命令。唯一接受指令的模式。
+#
+# ✅ 组内任意时刻可进（MIT 组 0/1/2 自由切换，无需先经 HOLD）。
+tracking_controller:
+  ros__parameters:
+    joints:
+      # --- 左臂（can0，id 11~17）---
+      - left_shoulder_pitch
+      - left_shoulder_roll
+      - left_shoulder_yaw
+      - left_elbow_pitch
+      - left_wrist_yaw
+      - left_wrist_roll
+      - left_wrist_pitch
+      # --- 右臂（can1，id 21~27）---
+      - right_shoulder_pitch
+      - right_shoulder_roll
+      - right_shoulder_yaw
+      - right_elbow_pitch
+      - right_wrist_yaw
+      - right_wrist_roll
+      - right_wrist_pitch
+
+    # 陈旧命令策略：数据源超时未发命令时怎么办。
+    #
+    #   passive（默认）—— 写全 0 = **松劲**。数据源挂了就让机械臂软下来。
+    #   hold            —— 沿用最后一帧。⚠️ 意味着"操作员松手后机械臂
+    #                      继续发力"，遥操场景下通常不是你要的。
+    stale_command_policy: passive
+    stale_command_timeout_ms: 100
+
+# ===========================================================================
+# 使用
+# ===========================================================================
+#
+# 1) 启动（三个控制器被加载，只激活 zero_torque）
+#      ros2 launch lite_bringup lite_bringup.launch.py mode:=arms
+#
+# 2) 查询当前模式
+#      ros2 service call /mode_manager/get_mode std_srvs/srv/Trigger "{}"
+#
+# 3) 切到 HOLD（锁在当前位置）
+#      ros2 service call /mode_manager/set_mode \
+#          robstride_msgs/srv/SetRunMode "{mode: 1}"
+#
+# 4) 切到 TRACKING（开始跟随命令）
+#      ros2 service call /mode_manager/set_mode \
+#          robstride_msgs/srv/SetRunMode "{mode: 2}"
+#
+# 5) 任何时候想变软（安全方向，总是允许）
+#      ros2 service call /mode_manager/set_mode \
+#          robstride_msgs/srv/SetRunMode "{mode: 0}"
+#
+# ✅ 从 ZERO_TORQUE 可直接切 TRACKING —— 组内自由切换，无需先经 HOLD。
+#    force 仅为接口兼容保留，当前无实际作用。

@@ -1,0 +1,52 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>lite_controller</name>
+  <version>0.2.0</version>
+  <description>
+    多关节 × 多接口命令写入控制器（ros2_control ControllerInterface）。
+
+    为什么需要它：ROS 2 Jazzy 自带的两个 forward 控制器都满足不了需求 ——
+      · ForwardCommandController         多关节 ✅ 但只能一个接口 ❌
+      · MultiInterfaceForwardCommandController  多接口 ✅ 但只能一个关节 ❌
+    本插件是两者的并集：N 个关节 × M 个接口，一条 JointCommand 控制整条臂。
+
+    两种布局（由 interface_names 参数选择）：
+      MIT：[position, velocity, effort, stiffness, damping]（**本项目当前使用**）
+      CSP：[position]
+
+    运行模式（四态，与驱动侧对齐）：
+      DISABLED / COMMS_ONLY / ENABLED / RUNNING
+    其中只有 RUNNING 接受上层指令；ENABLED 是"使能待机"（锁在当前位置）。
+
+    ⚠️ 本插件**不做力矩/增益钳位** —— 那在驱动里（MIT 没有位置环兜底，
+       那是唯一防线）。本插件只做搬运 + 命令校验（关节顺序 / 长度 /
+       有限性，错则整帧拒绝）。
+  </description>
+  <maintainer email="todo@example.com">TODO</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>ament_index_cpp</depend>
+  <depend>controller_interface</depend>
+  <depend>hardware_interface</depend>
+  <depend>pluginlib</depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_lifecycle</depend>
+  <depend>realtime_tools</depend>
+  <depend>robstride_msgs</depend>
+  <!-- 重力前馈：pinocchio 算 rnea(q,0,0)，yaml-cpp 读 inertia_params.yaml。
+       pinocchio 由 ros-jazzy-pinocchio 提供。 -->
+  <depend>pinocchio</depend>
+  <depend>yaml-cpp</depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+    <controller_interface plugin="${prefix}/lite_controller_plugin.xml"/>
+  </export>
+</package>

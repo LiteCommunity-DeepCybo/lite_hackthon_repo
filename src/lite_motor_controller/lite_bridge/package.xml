@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>lite_bridge</name>
+  <version>0.2.0</version>
+  <description>
+    Lite 机器人**状态机层** —— 多数据源仲裁 + 模式/协议决策 + 整机编排。
+
+    这是上层应用与驱动/控制器之间的**唯一决策点**：
+      · 多数据源仲裁：遥操 / MoveIt / 大模型 / 回放，任一时刻只有一个生效
+      · 语义转换：各源的不同语义 → 统一的 JointTargetSet
+      · **模式与协议（吸收 mode_manager）**：`/lite_bridge/set_mode {protocol, mode}`
+        是唯一入口；/lite_bridge/get_status 全景回读；/lite_bridge/standby 一键安全档
+      · 整机模式聚合 + CSP 直控转发（吸收 lite_bridge_orchestrator）
+      · 安全降级：订阅 /safety_status，非 OK 时自动降到该组安全档
+
+    设计要点：核心决策逻辑（source_arbiter / command_normalizer / mode_table）
+    是**纯 C++、不依赖 ROS**，因此可以脱离 ROS 穷举单测。
+  </description>
+  <maintainer email="todo@example.com">TODO</maintainer>
+  <license>TODO</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>robstride_msgs</depend>
+  <!-- 关节状态补全器（joint_state_completer_node）：订阅/发布 sensor_msgs/JointState -->
+  <depend>sensor_msgs</depend>
+  <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
+  <!-- 模式/控制器切换：switch_controller + list_controllers（吸收自 mode_manager）-->
+  <depend>controller_manager_msgs</depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

@@ -1,0 +1,97 @@
+# controllers_csp.yaml —— CSP 组的三个控制器（5 / 6 / 7）
+#
+# ===========================================================================
+# CSP 组的三个模式（与 SetMode.srv / lite_bridge 一一对应）
+# ===========================================================================
+#
+#   5 CSP_MONITOR   csp_monitor_controller   只读、**不使能**（安全默认）
+#   6 CSP_HOLD      csp_hold_controller       使能并保持激活瞬间的位置
+#   7 CSP_TRACKING  csp_tracking_controller   使能并跟随 JointCommand.position
+#
+# ⚠️ 三者**只声明 position 一个命令接口**（CSP 协议层没有力矩入口）。
+#    它们与 MIT 组（声明 5 个接口）**互斥**：lite_bridge 对跨协议切换一律拒绝。
+#
+# ⚠️ CSP 的 position 是**绝对位置目标**（驱动写 loc_ref），写 0 不是松劲，
+#    而是"命令电机奔向零点"。所以本组控制器：
+#      · 被动帧 / 无有效位置时写"最后已知位置"，**绝不去零**；
+#      · 需要位置却读不到时**拒绝激活**，不拿 0 凑合。
+#
+# ===========================================================================
+# ⚠️⚠️ 本文件**刻意不写 `joints`**（本版修正）
+# ===========================================================================
+#
+# `joints` 的**唯一来源**是 lite_bringup 的 `arm_joints × mode`，经 spawner 注入：
+#
+#     --controller-ros-args=-p  joints:=[left_shoulder_pitch,...]
+#
+# 历史故障（**实测**）：这里曾硬编码 14 个臂关节。`mode:=arms_grippers`
+# （16 关节）下，yaml 里的 14 会**覆盖**注入的 16，于是桥的**每一帧**都被
+# 控制器拒绝：
+#
+#     [csp_tracking_controller]: 命令被拒绝（整帧丢弃）：关节列表不符 ——
+#       长度不符：本控制器 14 个关节，消息 16 个
+#
+# 症状极具误导性：桥侧只看得到一条 kp/kd WARN 加这条 ERROR，MoveIt 侧
+# 显示 "Trajectory completed successfully" —— 看起来像桥或 MoveIt 的问题，
+# 实际是**这份 yaml 与 launch 漂移**。
+#
+# `controllers_mit.yaml` 一直遵守该规则（不写 joints），本文件此前是漏网的一份。
+# 详见 src/README.md 「关节列表的单一来源」。
+#
+# ⚠️ 不能用 YAML 锚点（&anchor / *ref）：ROS 2 的参数解析器（rcl）不支持，
+#    会直接报 "Sequences can only be values and not keys in params"。
+
+controller_manager:
+  ros__parameters:
+    update_rate: 100   # Hz
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    # --- CSP 组三个控制器 ---
+    csp_monitor_controller:
+      type: lite_controller/CspMonitorController
+    csp_hold_controller:
+      type: lite_controller/CspHoldController
+    csp_tracking_controller:
+      type: lite_controller/CspTrackingController
+
+# ⚠️ frame_id 必须等于 URDF 的**根连杆**，否则 RViz 收不到有效变换、模型不动。
+#    （Lite 的根连杆是 world_root，没有 base_link 这个连杆。）
+joint_state_broadcaster:
+  ros__parameters:
+    frame_id: world_root
+
+# ---------------------------------------------------------------------------
+# 5 CSP_MONITOR —— 只读、不使能
+# ---------------------------------------------------------------------------
+# 只读位置；电机的使能/失能由 lite_bridge 经驱动的 ~/set_enabled 控制。
+#
+# 该控制器**无自身参数**（`joints` 由 launch 注入）→ 此处**整块不声明**。
+#   ⚠️ 只写 `csp_monitor_controller:` + 空的 `ros__parameters:` 会被解析成
+#      None 而报错 —— 与 controllers_mit.yaml 里 `zero_torque_controller`
+#      的处理一致（那边同样是整块不声明）。
+
+# ---------------------------------------------------------------------------
+# 6 CSP_HOLD —— 保持激活瞬间的位置
+# ---------------------------------------------------------------------------
+# 目标 = 激活瞬间实测位置 ⇒ 偏差为 0 ⇒ 不产生运动。
+#
+# 同样**无自身参数** → 整块不声明。
+
+# ---------------------------------------------------------------------------
+# 7 CSP_TRACKING —— 跟随 JointCommand.position
+# ---------------------------------------------------------------------------
+# 订阅 ~/command，**锁存目标并持续发送**（本版修订）：
+#   · 激活时锁存 = 激活瞬间实测位置 ⇒ **与 mode6 同姿态**
+#   · 收到命令时锁存 = 该命令的 position
+#   · 命令陈旧 / 无数据源 → **继续写锁存值** ⇒ **顶住，不松劲、不下坠**
+# ⚠️ 上一版写"每拍刷新的实测位置"（目标≈实际 → 松劲 → 塌），已改掉。
+#   stale_command_timeout_ms 现在**不影响输出**，只触发一条陈旧告警。
+#   要真正 0 力矩 → 切 5 CSP_MONITOR（会失能电机）；要锁在进档姿态 → 切 6。
+#
+# 有自身参数，故**必须声明**。
+csp_tracking_controller:
+  ros__parameters:
+    # 命令陈旧阈值：超过它没收到新命令 → 走被动帧（保持最后已知位置）。
+    stale_command_timeout_ms: 100
