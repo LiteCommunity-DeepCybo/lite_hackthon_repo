@@ -47,6 +47,9 @@ sha256sum -c SHA256SUMS --quiet         # 全量复核（938 项）
 `src/`、`third_party/`、`tools/`；不覆盖 `build/`、`install/`、`log/`、`roslog/`、
 `tools/domain.env`（每台机器本地生成）。
 
+每次 push / PR 由 `.github/workflows/verify.yml` 自动跑两件事：`sha256sum -c SHA256SUMS`，
+以及「仓库里的普通文件是否都在清单里」（漏跑 `gen_sha256sums.sh` 会被拦下）。
+
 ## 许可与使用范围
 
 本仓库源码的使用受随附 [`LICENSE`](./LICENSE)（Apache-2.0）与交付合同约束。请勿再分发。

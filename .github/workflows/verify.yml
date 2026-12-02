@@ -1,0 +1,51 @@
+name: verify-delivery
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  checksums:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 校验 SHA256SUMS（942 项，含 third_party）
+        run: sha256sum -c SHA256SUMS --quiet
+
+      - name: 仓库文件是否都在清单里
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 只比对普通文件（符号链接不进清单），并按 git 记录的真实文件名
+          git -c core.quotePath=false ls-files -s \
+            | awk -F'\t' '{ split($1,a," "); if (a[1]=="100644" || a[1]=="100755") print $2 }' \
+            | grep -v -E '^(SHA256SUMS|\.gitignore|\.github/)' \
+            | LC_ALL=C sort > /tmp/tracked.txt
+          awk '{print $2}' SHA256SUMS | LC_ALL=C sort > /tmp/listed.txt
+          if ! diff -q /tmp/tracked.txt /tmp/listed.txt >/dev/null; then
+            echo "::error::仓库里有文件未纳入 SHA256SUMS（或清单里有已删除的文件）"
+            diff /tmp/tracked.txt /tmp/listed.txt | sed 's/^/  /'
+            echo "本地修复：./tools/gen_sha256sums.sh 后提交"
+            exit 1
+          fi
+          echo "清单与仓库一致（$(wc -l < /tmp/listed.txt) 项）"
+
+      - name: 确认没有混入本地产物
+        shell: bash
+        run: |
+          set -euo pipefail
+          bad="$(git ls-files | grep -E '^(build|install|log|roslog)/' || true)"
+          if [[ -n "$bad" ]]; then
+            echo "::error::构建/运行产物不应进仓库："
+            echo "$bad"
+            exit 1
+          fi
+          if git ls-files --error-unmatch tools/domain.env >/dev/null 2>&1; then
+            echo "::error::tools/domain.env 是本机 DDS 组号，不应入库"
+            exit 1
+          fi
+          echo "无本地产物入库"
