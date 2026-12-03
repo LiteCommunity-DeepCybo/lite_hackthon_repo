@@ -11,6 +11,20 @@
 | Python | 系统 `python3` 3.12（`cpython-312-x86_64-linux-gnu`，不要用 conda） |
 | 工具链 | g++ 13 / cmake 3.28 |
 
+## 前置：ROS 2 Jazzy
+
+本包**要求机器上已有 ROS 2 Jazzy**（`/opt/ros/jazzy`）。新机器上没有时，`install_deps.sh`
+会打印手动安装命令，也可以让它代劳：
+
+```bash
+./tools/install_deps.sh --install-ros   # 加源 + 装 ros-jazzy-desktop/ros-dev-tools + rosdep init/update
+```
+
+- 仅 **Ubuntu 24.04 noble** 有 Jazzy 二进制包；其它发行版需源码编译 ROS。
+- 默认用 TUNA 镜像（`https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu`），可用
+  `ROS_MIRROR=https://packages.ros.org/ros2/ubuntu` 覆盖。
+- 机器上已有 Jazzy 时，这个开关什么也不做。
+
 ## 装配方式
 
 ```bash

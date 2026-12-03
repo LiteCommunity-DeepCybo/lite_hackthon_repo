@@ -4,11 +4,15 @@
 
 ## 安装
 
-解压后进入包含本文件的目录，在已安装 Jazzy 的终端执行。首次在新机器安装系统依赖需要已配置 rosdep。社区包声明了本轮使用的 pick_ik 和 MoveIt KDL 插件依赖，便于复现同一套求解器。
+解压后进入包含本文件的目录。**前提：这台机器已经装好 ROS 2 Jazzy**（仅 Ubuntu 24.04
+noble 有二进制包）。如果还没装，第一条命令加 `--install-ros` 让脚本装（约 1.5 GB，
+需要 root 与网络）；也可以按 `./tools/install_deps.sh` 报错里给出的命令手动装。
+
+社区包声明了本轮使用的 pick_ik 和 MoveIt KDL 插件依赖，便于复现同一套求解器。
 
 ```bash
 cd <工作区>
-./tools/install_deps.sh
+./tools/install_deps.sh --install-ros   # 新机器上还没有 ROS 2 Jazzy 时用；已有则等同普通安装
 ./tools/check_deps.sh
 ./tools/build.sh
 ./tools/check_build.sh
