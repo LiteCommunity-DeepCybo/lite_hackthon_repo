@@ -191,10 +191,14 @@ echo "============================================================"
 if [[ "$FAIL" -eq 0 ]]; then
   echo " ✓ 构建自检全部通过"
   echo
-  echo " 下一步（每个新终端）："
-  echo "     source $WORKSPACE/tools/env.sh   # 配好 DDS 域 / ROS_HOME / install"
-  echo "     ros2 launch lite_bringup lite_bringup.launch.py use_fake_hardware:=true start_rviz:=false \\"
-  echo "       mode:=arms_grippers controller:=modes control_mode:=mit source_names:=lite_move_controller"
+  echo " 下一步："
+  if [[ ! -f "$WORKSPACE/tools/domain.env" && -z "${ROS_DOMAIN_ID:-}" ]]; then
+    echo "     ./tools/select_domain.sh     # 还没选 DDS 域号（10 个组），只需一次"
+  fi
+  echo "     source tools/env.sh          # 每个新终端：DDS 域 / ROS_HOME / install 一次配好"
+  echo "     ros2 launch lite_bringup lite_bringup.launch.py use_fake_hardware:=true \\"
+  echo "       start_rviz:=false mode:=arms_grippers controller:=modes \\"
+  echo "       control_mode:=mit source_names:=lite_move_controller"
   exit 0
 else
   echo " ✗ 有 $FAIL 项未通过（先跑 ./tools/build.sh，必要时 ./tools/build.sh --clean）"

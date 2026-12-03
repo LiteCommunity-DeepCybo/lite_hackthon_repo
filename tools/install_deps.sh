@@ -211,6 +211,8 @@ fi
 # ---------------------------------------------------------------------------
 section "完成"
 info "依赖已就绪。下一步："
-info "  PATH=/usr/bin:/bin:\$PATH colcon build --base-paths src"
-info "  ./tools/setup_pinocchio_compat.sh"
-info "  source install/setup.bash"
+info "  ./tools/check_deps.sh      # 依赖自检"
+info "  ./tools/build.sh           # colcon build + pinocchio 兼容层"
+info "  ./tools/check_build.sh     # 构建结果自检"
+info "  ./tools/select_domain.sh   # 只需一次：选本组 DDS 域号（10 个组）"
+info "  source tools/env.sh        # 每个新终端都只要这一句"

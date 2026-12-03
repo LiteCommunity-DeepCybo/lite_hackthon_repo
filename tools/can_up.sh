@@ -51,19 +51,21 @@ quiet_source() {
 
 # 逐个读接口状态，结果写进 UP_IFACES / DOWN_SEEN
 probe_ifaces() {
+  local quiet=""
+  [ "${1:-}" = "quiet" ] && quiet=1
   UP_IFACES=()
   DOWN_SEEN=0
   local i st
   for i in "${IFACES[@]}"; do
     st=$(ip -br link show "$i" 2>/dev/null | awk '{print $2}')
     if [ -z "$st" ]; then
-      echo "  ✗ $i 不存在（USB-CAN 没插？）"
+      [ -n "$quiet" ] || echo "  ✗ $i 不存在（USB-CAN 没插？）"
       DOWN_SEEN=1
     elif [ "$st" = "UP" ]; then
-      echo "  ✓ $i 已 UP"
+      [ -n "$quiet" ] || echo "  ✓ $i 已 UP"
       UP_IFACES+=("$i")
     else
-      echo "  ✗ $i 是 $st"
+      [ -n "$quiet" ] || echo "  ✗ $i 是 $st"
       DOWN_SEEN=1
     fi
   done
@@ -73,27 +75,33 @@ probe_ifaces
 
 if [ "$DOWN_SEEN" -eq 0 ]; then
   echo "CAN 口正常（bitrate 应为 $BITRATE）"
+elif [ "$mode" = "apply" ]; then
+  if [ "$(id -u)" -ne 0 ]; then
+    echo "✗ apply 需要 root：sudo $0 apply" >&2
+    exit 1
+  fi
+  echo "拉起 CAN 口"
+  for i in "${IFACES[@]}"; do
+    # 已 UP 的接口直接 up type can 会报 Device or resource busy，必须先 down
+    ip link set "$i" down 2>/dev/null || true
+    if ip link set "$i" up type can bitrate "$BITRATE" 2>/dev/null; then
+      echo "  ✓ $i 已拉起"
+    else
+      echo "  ✗ $i 拉起失败"
+    fi
+  done
+  probe_ifaces quiet
+  if [ "$DOWN_SEEN" -eq 0 ]; then
+    echo "CAN 口就绪（bitrate $BITRATE）：${UP_IFACES[*]}"
+  else
+    echo "✗ 仍有接口没起来，按 README「1. 打开 CAN」里的手动命令排查"
+  fi
 else
   echo
   echo "需要拉起（每次开机/插拔后都要做一次）："
   for i in "${IFACES[@]}"; do
     echo "  sudo ip link set $i up type can bitrate $BITRATE"
   done
-
-  if [ "$mode" = "apply" ]; then
-    if [ "$(id -u)" -ne 0 ]; then
-      echo
-      echo "✗ apply 需要 root：sudo $0 apply"
-      exit 1
-    fi
-    for i in "${IFACES[@]}"; do
-      # 已 UP 的接口直接 up type can 会报 Device or resource busy，必须先 down
-      ip link set "$i" down 2>/dev/null || true
-      ip link set "$i" up type can bitrate "$BITRATE" && echo "  ✓ $i 已拉起"
-    done
-    ip -br link show "${IFACES[@]}" 2>/dev/null
-    probe_ifaces
-  fi
 fi
 
 RC=0

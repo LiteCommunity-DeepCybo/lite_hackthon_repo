@@ -215,7 +215,7 @@ ros2 run lite_move_controller run_circle_square.py \
 
 ```bash
 ros2 run lite_move_controller run_circle_square.py \
-  --enable-gripper --duration 45 --speed 0.1 \
+  --enable-gripper --duration 45 --speed 0.08 \
   --stats-file /tmp/lite-circle-square.csv
 ```
 
