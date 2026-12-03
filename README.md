@@ -17,10 +17,13 @@ source tools/env.sh          # 之后每个新终端都只要这一句
 ```
 
 `install_deps.sh` 一次做完四件事：校验 `SHA256SUMS`（938 项，含 `third_party` 里 pinocchio 4.0.0 的全部库）、载入 ROS 2 Jazzy 环境、
-`rosdep install --from-paths src --ignore-src -r -y`、补齐 rosdep 管不到的系统工具
-（`build-essential` / `cmake` / `git` / `iproute2` / `can-utils`）。最后这组里
+`rosdep install --from-paths src --ignore-src -r -y`、补齐 rosdep 管不到的包
+（`build-essential` / `cmake` / `git` / `iproute2` / `can-utils` /
+`ros-jazzy-realsense2-camera`）。最后这组里
 `cmake` / `g++` / `ip` 多数会随 `ros-jazzy-ament-cmake` 间接带出来，显式列出是为了
-不依赖那层细节；`can-utils`（`candump`）只影响排查，不影响构建和运行。想先看一遍
+不依赖那层细节；`can-utils`（`candump`）只影响排查，不影响构建和运行；
+`ros-jazzy-realsense2-camera` 是 RealSense 相机驱动，没有任何 `package.xml` 声明它，
+rosdep 不会装，所以显式拉。想先看一遍
 不改系统，用 `./tools/install_deps.sh --dry-run`。
 
 `check_deps.sh` 紧接着做自检：OS/ROS 版本、26 个 ROS 包是否齐全、yaml-cpp / Eigen / curl /

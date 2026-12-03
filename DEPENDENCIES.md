@@ -46,13 +46,15 @@ ros-jazzy-urdf ros-jazzy-visualization-msgs ros-jazzy-xacro
 libeigen3-dev libcurl4-openssl-dev libyaml-cpp-dev python3-pytest python3-yaml zlib1g-dev
 ```
 
-## 脚本额外补的工具（rosdep 不覆盖）
+## 脚本额外补的包（rosdep 不覆盖）
 
 ```
-build-essential cmake git iproute2 can-utils
+build-essential cmake git iproute2 can-utils ros-jazzy-realsense2-camera
 ```
 
 `can-utils`（`candump`/`cansend`）只用于排查总线；`iproute2` 用于配置 CAN 口。
+`ros-jazzy-realsense2-camera` 是 RealSense 相机驱动，没有任何 `package.xml` 声明它，
+rosdep 解析不到，必须由 `install_deps.sh` 显式安装。
 
 ## pinocchio：为什么随包带 4.0.0
 

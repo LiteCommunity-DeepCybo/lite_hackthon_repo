@@ -6,9 +6,14 @@
 #   1. 校验归档完整性   sha256sum -c SHA256SUMS --quiet
 #   2. 载入 ROS 2 Jazzy  source /opt/ros/jazzy/setup.bash
 #   3. 安装 ROS 依赖     rosdep install --from-paths src --ignore-src -r -y
-#   4. 补非 ROS 依赖     apt-get install build-essential cmake git iproute2 can-utils
+#   4. 补 rosdep 管不到的 apt 包
+#                        build-essential cmake git iproute2 can-utils ros-jazzy-realsense2-camera
 #
-# 第 4 步补的是 rosdep 管不到的部分：编译链、配 CAN 用的 ip、看总线用的 candump。
+# 第 4 步补的是 rosdep 管不到的部分：
+#   · 编译链：build-essential / cmake / git
+#   · 配 CAN 与看总线：iproute2（ip）/ can-utils（candump）
+#   · RealSense 相机驱动：ros-jazzy-realsense2-camera —— 没有任何 package.xml 声明它，
+#     rosdep 不会装，必须显式拉
 # 其中 cmake / g++ / ip 多数会随 ros-jazzy-ament-cmake 间接带出来，这里显式列出
 # 只是为了不依赖那层细节；can-utils 只影响排查，不影响构建和运行。
 #
@@ -25,7 +30,7 @@ set -euo pipefail
 
 WORKSPACE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 ROS_SETUP=/opt/ros/jazzy/setup.bash
-EXTRA_PKGS=(build-essential cmake git iproute2 can-utils)
+EXTRA_PKGS=(build-essential cmake git iproute2 can-utils ros-jazzy-realsense2-camera)
 
 DRY_RUN=0
 SKIP_CHECKSUM=0
@@ -114,7 +119,7 @@ info "rosdep 处理完毕"
 # ---------------------------------------------------------------------------
 # 4) 非 ROS 依赖
 # ---------------------------------------------------------------------------
-section "4/4 补充系统工具"
+section "4/4 补充依赖（系统工具 + RealSense 驱动）"
 APT_ARGS=(install -y "${EXTRA_PKGS[@]}")
 (( DRY_RUN )) && APT_ARGS=(install -s "${EXTRA_PKGS[@]}")
 info "包：${EXTRA_PKGS[*]}"
