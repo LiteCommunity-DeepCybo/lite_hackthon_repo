@@ -21,15 +21,20 @@ cd <工作区>
 source tools/env.sh          # 之后每个新终端都只要这一句
 ```
 
-`install_deps.sh` 一次做完四件事：校验 `SHA256SUMS`（938 项，含 `third_party` 里 pinocchio 4.0.0 的全部库）、载入 ROS 2 Jazzy 环境、
-`rosdep install --from-paths src --ignore-src -r -y`、补齐 rosdep 管不到的包
-（`build-essential` / `cmake` / `git` / `iproute2` / `can-utils` /
-`ros-jazzy-realsense2-camera`）。最后这组里
-`cmake` / `g++` / `ip` 多数会随 `ros-jazzy-ament-cmake` 间接带出来，显式列出是为了
-不依赖那层细节；`can-utils`（`candump`）只影响排查，不影响构建和运行；
-`ros-jazzy-realsense2-camera` 是 RealSense 相机驱动，没有任何 `package.xml` 声明它，
-rosdep 不会装，所以显式拉。想先看一遍
-不改系统，用 `./tools/install_deps.sh --dry-run`。
+`install_deps.sh` 一次做完四件事：校验 `SHA256SUMS`（942 项，含 `third_party` 里
+pinocchio 4.0.0 的全部库）、载入 ROS 2 Jazzy 环境、
+`rosdep install --from-paths src --ignore-src -r -y`、补齐 rosdep 管不到的包：
+
+- **编译链与 CAN**：`build-essential` / `cmake` / `git` / `iproute2` / `can-utils`
+- **RealSense 相机栈**：`ros-jazzy-realsense2-camera` / `camera-info-manager` /
+  `image-transport-plugins`，以及 `v4l-utils` / `ffmpeg` / `python3-pydantic`
+- **MoveIt 组件**：`moveit-planners` / `ros-move-group` / `simple-controller-manager` /
+  `configs-utils` / `ros-visualization` / `setup-assistant`
+
+这些都没有被任何 `package.xml` 声明，rosdep 不会装，必须显式拉。`cmake` / `g++` / `ip`
+多数会随 `ros-jazzy-ament-cmake` 间接带出来，显式列出只是为了不依赖那层细节；
+`can-utils`（`candump`）只影响排查，不影响构建和运行。想先看一遍不改系统，用
+`./tools/install_deps.sh --preflight`。
 
 `install_deps.sh --preflight` 是陌生机器上的第一步，**只读不安装**：报告系统/路径/locale、
 ROS 与 rosdep 状态、归档是否完整、apt 索引新鲜度、pinocchio 兼容层，以及「缺哪些包、
