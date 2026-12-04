@@ -200,6 +200,10 @@ ros2 run lite_calibration calibrate \
 > 想同时把当前位置写成电机固件零点（持久化）：在上面那条 `calibrate` 命令后加 `--zero`。
 > 这一条**不可逆**，确认当前姿态就是想要的零位再用。
 
+> 手工替换标定文件（比如用这台机器之前备份的那份）后，不需要重新 `colcon build`：
+> `./tools/sync_calibration.sh` 把它从 `src/` 同步到 `install/`（覆盖前先备份），
+> `./tools/sync_calibration.sh --check` 只比较不写、有差异时退出码 1。
+
 ### 3. 终端 1：底层（真机）
 
 ```bash
