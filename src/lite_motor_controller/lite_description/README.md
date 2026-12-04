@@ -55,7 +55,7 @@
 | **xacro 主文件** | `urdf/lite.urdf.xacro` | `lite_bringup`、本包 launch、`generate_mjcf.py` | 运动学 + 13 个 xacro 参数（§1.3） |
 | **ros2_control 硬件段** | `urdf/lite.ros2_control.xacro` | `controller_manager` → `lite_driver/LiteDriverSystem` | 关节清单 / `can_id` / 型号 / 方向 / 限位 / 力矩电流 / 硬件参数 |
 | **MuJoCo 模型** | `mjcf/lite.xml` | `mujoco_ros2_control/MujocoSystem`、MuJoCo 工具链 | body/joint/geom/site/actuator/equality |
-| **网格** | `meshes/*.stl`（26 个） | RViz（`package://lite_description/meshes/...`）、MuJoCo | 视觉 + 碰撞（夹爪） |
+| **网格** | `meshes/*.stl`（36 个） | RViz（`package://lite_description/meshes/...`）、MuJoCo | 视觉 + 碰撞（夹爪/相机/腕部） |
 | **RViz 配置** | `config/view_lite.rviz`、`config/live_lite_urdf.rviz` | `rviz2` | 订阅哪个描述话题、固定坐标系 |
 | **CAD→ROS 命名对照** | `mappings/mesh_mapping.json`、`mappings/name_mapping.json` | **仅人看**（无代码引用，见 §3.6） | 溯源记录 |
 | **生成工具** | `scripts/generate_mjcf.py` | 开发者手工 / `ros2 run` | URDF → MJCF |
@@ -81,7 +81,7 @@ src/lite_description/
 ├── urdf/
 │   ├── lite.urdf.xacro            # ★ 主文件：13 个 xacro arg + 全部 link/joint（运动学）
 │   └── lite.ros2_control.xacro    # ★ <ros2_control> 硬件段：关节清单 + 逐关节参数 + 硬件参数
-├── meshes/                        # 26 个 STL（视觉 / 碰撞 / MuJoCo 简化版，见 §3.6）
+├── meshes/                        # 36 个 STL（视觉 / 碰撞 / 柔性件 / MuJoCo 简化版，见 §3.6）
 ├── mjcf/
 │   └── lite.xml                   # 由 generate_mjcf.py 产出的 MuJoCo 模型（已入库）
 ├── mappings/
@@ -470,7 +470,7 @@ source install/setup.bash
 | `limit_spd` | ✅（`>0`） | ✅ | `:232` | 仅 CSP 生效 |
 | `acc_rad` | ✅（`>0`） | ✅ | `:237` | 仅 CSP 生效 |
 | `default_closed_deg` / `default_open_deg` | ✅（**逐个关节，默认 0**） | ✅ | 新增（T2） | 夹爪**未标定**时的名义端点（度，signed_raw 空间）。0/0 = 保持旧的恒等 0..1 rad。本机夹爪 `0 / 330` |
-| `stroke_min_deg` / `stroke_max_deg` | ✅（默认 0） | ✅ | 新增（T2） | 允许的行程窗口（度）。驱动 `configure`（`load_calibration`）时校验 `span = abs(open−closed)` 落在窗口内且 < 360°，否则 configure **直接失败**。本机夹爪 `325 / 335` |
+| `stroke_min_deg` / `stroke_max_deg` | ✅（默认 0） | ✅ | 新增（T2） | 允许的行程窗口（度）。驱动 `configure`（`load_calibration`）时校验 `span = abs(open−closed)` 落在窗口内且 < 360°，否则 configure **直接失败**。20261117 版左 314°–318°、右 322°–326° |
 | `kp_max` / `kd_max` | ✅（默认 0 = 不钳位） | ✅ | 新增（T2） | MIT 通路 kp/kd 硬上限（>0 才生效）。本机夹爪 `20 / 3` |
 | `write_limits_on_activate` | ✅（默认 `false`） | ✅ | 新增（T2） | `true` 时 activate 后写该关节的固件 `torque_limit`/`current_limit`；与硬件级 `write_firmware_limits` 取 OR。本机夹爪 `true` |
 | `gear_ratio` | ❌ | ❌ | 无读取点 | 文件头注释声称「驱动认识」，**实际未读**（当前也不发射） |
@@ -520,12 +520,12 @@ source install/setup.bash
 
 > ⚠️ 夹爪的多圈折算发生在 **raw 空间**，不在关节空间——关节值是米，
 > 对它加减 2π 没有意义。窗口 `[closed, open]` 宽度必须 **< 2π** 折算才唯一，
-> 而电机整圈正好是 2π，所以**夹爪实际行程必须严格窄于一整圈**（本机 330°，窗口 325°–335°）。
+> 而电机整圈正好是 2π，所以**夹爪实际行程必须严格窄于一整圈**。
 
 > 📌 两个夹爪的 `direction` 都是 `-1`。它只决定 `signed_raw` 的符号，
 > 最终符号会被标定出的 `closed`/`open` 吸收。
 
-### 3.5.1 330° 机构的逐关节安全参数（本次新增）
+### 3.5.1 20261117 机构的逐关节安全参数
 
 本包为两个夹爪发射 7 个逐关节 `<param>`（仅真机路径；臂关节保持默认 0/false，
 即"未配置 = 不启用"）。它们全部由 `lite_driver` 消费：
@@ -533,42 +533,45 @@ source install/setup.bash
 | `<param>` | 本机夹爪值 | 驱动侧作用 |
 |---|---|---|
 | `default_closed_deg` | `0` | **未标定**时的名义闭合端点（度，signed_raw 空间）。与下一项组成默认窗口，替代旧的"恒等 0..1 rad" |
-| `default_open_deg` | `330` | 名义全开端点（度） |
-| `stroke_min_deg` | `325` | 允许的行程下限（度）。`span = abs(open−closed)` 越界 → 驱动 configure 失败（硬件组件加载不起来） |
-| `stroke_max_deg` | `335` | 允许的行程上限（度）；同时要求 `span < 360°` |
+| `default_open_deg` | `330` | 历史名义全开端点（度）。当前两侧窗口都拒绝此名义行程 |
+| `stroke_min_deg` | 左 `314`、右 `322` | 允许的行程下限（度）。`span = abs(open−closed)` 越界 → 驱动 configure 失败（硬件组件加载不起来） |
+| `stroke_max_deg` | 左 `318`、右 `326` | 允许的行程上限（度）；同时要求 `span < 360°` |
 | `kp_max` | `20` | MIT 通路 Kp 硬上限（超过被钳位并告警） |
 | `kd_max` | `3` | MIT 通路 Kd 硬上限 |
 | `write_limits_on_activate` | `true` | activate 后把本关节的固件 `torque_limit(0x700B)=0.5` / `current_limit(0x7018)=14` 写进去（与硬件级 `write_firmware_limits` 取 OR） |
 
-> ⚠️ **330° 机构 = 必须重标。** 窗口判据把旧机构的标定直接判死：
-> 现网旧标定的夹爪跨度约 **349°–350°**（见 `lite_calibration/README.md`），
-> 超出 `325..335` 窗口 → 驱动在 activate 时**拒绝并 configure 失败**，
-> 不会带着错端点跑。重标命令见 `lite_calibration/README.md`。
-> 2026-11 起标定器**只测夹爪闭合端**（`closed=采样最小值`），`open=closed+330°`，
-> 输出跨度恒为 330°。
+> 左右夹爪实测跨度分别为 316.07° 和 323.62°。每侧窗口取最接近的
+> 整数角度作为中心并保留 ±2° 文件校验容差。实测 YAML 端点决定开闭目标。
+> 正常启动需明确选择本机的 `calibration_file`。历史名义端点和默认标定会在
+> configure 阶段被拒绝。按固定 330° 推算的标定文件也会触发该校验。
 >
 > 📌 探针标定用的 ±100 rad 端点（≈±5729°）在**正常运行**时也会被这条窗口判据
 > 拦下；只有 `enable_on_activate:=false`（标定模式）才跳过校验。
 
 ## 3.6 mesh 命名规律与 `mappings/*.json`
 
-`meshes/` 共 **26 个 STL**，命名规律：
+`meshes/` 共 **36 个 STL**，命名规律：
 
 | 后缀 | 数量 | 用途 |
 |---|---|---|
 | `*_visual.stl` | 19 | RViz/MuJoCo 视觉网格（`<visual><geometry><mesh>` 引用） |
-| `*_collision.stl` | 4 | **仅夹爪四根手指**的碰撞网格（其余 link 的碰撞体是内联 cylinder/box） |
+| `*_collision.stl` | 4 | 夹爪四根手指的**旧**碰撞网格；URDF 已改用 `*_flex.STL`，仅 MuJoCo 模型仍引用 |
+| `*_flex.STL` | 8 | 20261117 机构柔性件：四根手指 + 左右腕相机 + 左右 wrist_pitch；URDF 的 visual 与 collision **共用**它 |
 | `*_visual_mujoco.stl` | 3 | 面数过多、给 MuJoCo 抽稀后的版本 |
-| 合计 | 26 | |
+| `*.STL` | 2 | `head_camera_link.STL`、`world_root.STL`（20261117 机构实测外形） |
+| 合计 | 36 | |
 
 - 视觉网格覆盖：`world_root`、左右各 7 个手臂连杆（`shoulder_pitch/roll/yaw`、
   `elbow_pitch`、`wrist_pitch`、`wrist_roll`/`wrist_roll_motor`、
-  `wrist_yaw_motor`）、左右各 2 根手指 → `world_root_visual` + 14 + 4 个。
+  `wrist_yaw_motor`）、左右各 2 根手指、左右腕相机与头部相机
+  → `world_root` + 14 + 4 + 3 个。
 - `*_mujoco.stl` 三个是生成器自动产出的**降面数副本**（`MAX_MUJOCO_STL_FACES = 190_000`），
   源文件见 `generate_mjcf.py` 的 `OVERSIZED_VISUAL_MESHES`：
   `world_root_visual`、`left/right_wrist_yaw_motor_link_visual`。
-- 相机 link（`head_camera_link`、左右 `wrist_camera_link`）**没有网格**，
-  只是 TF 参考系（无名 link，只有 inertial）。
+- 20261117 机构起，三个相机 link（`head_camera_link`、左右 `wrist_camera_link`）
+  **带网格**（visual + collision），不再是纯 TF 参考系。
+- 20261117 新增的 10 个网格直接以 ROS link 名导出，未进 CAD 映射表
+  （`mesh_mapping.json` 仍是 61 条历史记录）。
 
 `mappings/` 下两个 JSON **不被任何代码读取**（`grep` 全仓除自身无引用），
 是**CAD 溯源记录**，供人工对照：

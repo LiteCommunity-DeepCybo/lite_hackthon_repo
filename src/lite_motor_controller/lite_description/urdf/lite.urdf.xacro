@@ -4,6 +4,7 @@
       Xacro source for the checked-in URDF variant. Joint/link transforms and
       mesh frames are preserved from lite_urdf; exposed arm/gripper joint names
       and optional ros2_control metadata follow lite_urdf.
+      Wrist, finger, base and camera geometry follows lite_description20261117.
     -->
     <xacro:arg name="emit_ros2_control" default="true"/>
     <xacro:arg name="use_fake_hardware" default="true"/>
@@ -198,18 +199,18 @@
             <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
         </inertial>
         <visual>
-            <origin xyz="0 0 0" rpy="0 0 0" />
+            <origin xyz="-0.0152759 -0.0029996 0.0022" rpy="0 0 0" />
             <geometry>
-                <mesh filename="package://lite_description/meshes/left_gripper_finger_left_link_visual.stl" />
+                <mesh filename="package://lite_description/meshes/left_gripper_finger_left_link_flex.STL" />
             </geometry>
             <material name="lite_gripper_finger_black">
                 <color rgba="0.84705882 0.52549020 0.03137255 1.00000000" />
             </material>
         </visual>
         <collision>
-            <origin xyz="0 0 0" rpy="0 0 0" />
+            <origin xyz="-0.0152759 -0.0029996 0.0022" rpy="0 0 0" />
             <geometry>
-                <mesh filename="package://lite_description/meshes/left_gripper_finger_left_link_collision.stl" />
+                <mesh filename="package://lite_description/meshes/left_gripper_finger_left_link_flex.STL" />
             </geometry>
         </collision>
     </link>
@@ -220,18 +221,18 @@
             <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
         </inertial>
         <visual>
-            <origin xyz="0 0 0" rpy="0 0 0" />
+            <origin xyz="-0.0152759 -0.0029996 0.0022" rpy="0 0 0" />
             <geometry>
-                <mesh filename="package://lite_description/meshes/right_gripper_finger_left_link_visual.stl" />
+                <mesh filename="package://lite_description/meshes/right_gripper_finger_left_link_flex.STL" />
             </geometry>
             <material name="lite_gripper_finger_black">
                 <color rgba="0.84705882 0.52549020 0.03137255 1.00000000" />
             </material>
         </visual>
         <collision>
-            <origin xyz="0 0 0" rpy="0 0 0" />
+            <origin xyz="-0.0152759 -0.0029996 0.0022" rpy="0 0 0" />
             <geometry>
-                <mesh filename="package://lite_description/meshes/right_gripper_finger_left_link_collision.stl" />
+                <mesh filename="package://lite_description/meshes/right_gripper_finger_left_link_flex.STL" />
             </geometry>
         </collision>
     </link>
@@ -242,18 +243,18 @@
             <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
         </inertial>
         <visual>
-            <origin xyz="0 0 0" rpy="0 0 0" />
+            <origin xyz="0.00525 -0.0029996 0.0022" rpy="0 0 0" />
             <geometry>
-                <mesh filename="package://lite_description/meshes/left_gripper_finger_right_link_visual.stl" />
+                <mesh filename="package://lite_description/meshes/left_gripper_finger_right_link_flex.STL" />
             </geometry>
             <material name="lite_gripper_finger_black">
                 <color rgba="0.84705882 0.52549020 0.03137255 1.00000000" />
             </material>
         </visual>
         <collision>
-            <origin xyz="0 0 0" rpy="0 0 0" />
+            <origin xyz="0.00525 -0.0029996 0.0022" rpy="0 0 0" />
             <geometry>
-                <mesh filename="package://lite_description/meshes/left_gripper_finger_right_link_collision.stl" />
+                <mesh filename="package://lite_description/meshes/left_gripper_finger_right_link_flex.STL" />
             </geometry>
         </collision>
     </link>
@@ -264,18 +265,18 @@
             <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
         </inertial>
         <visual>
-            <origin xyz="0 0 0" rpy="0 0 0" />
+            <origin xyz="0.00525 -0.0029996 0.0022" rpy="0 0 0" />
             <geometry>
-                <mesh filename="package://lite_description/meshes/right_gripper_finger_right_link_visual.stl" />
+                <mesh filename="package://lite_description/meshes/right_gripper_finger_right_link_flex.STL" />
             </geometry>
             <material name="lite_gripper_finger_black">
                 <color rgba="0.84705882 0.52549020 0.03137255 1.00000000" />
             </material>
         </visual>
         <collision>
-            <origin xyz="0 0 0" rpy="0 0 0" />
+            <origin xyz="0.00525 -0.0029996 0.0022" rpy="0 0 0" />
             <geometry>
-                <mesh filename="package://lite_description/meshes/right_gripper_finger_right_link_collision.stl" />
+                <mesh filename="package://lite_description/meshes/right_gripper_finger_right_link_flex.STL" />
             </geometry>
         </collision>
     </link>
@@ -368,30 +369,24 @@
             <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
         </inertial>
         <visual>
-            <origin xyz="0 0 0" rpy="0 0 0" />
+            <origin xyz="0.000742392 -0.00083578038 -0.01853790746" rpy="0 -0.0698132 0.845028" />
             <geometry>
-                <mesh filename="package://lite_description/meshes/left_wrist_pitch_link_visual.stl" />
+                <mesh filename="package://lite_description/meshes/left_wrist_pitch_link_flex.STL" />
             </geometry>
             <material name="lite_wrist_pitch">
                 <color rgba="0.47843137 0.45098039 0.47843137 1.00000000" />
             </material>
         </visual>
         <collision>
-            <origin xyz="0.1208810353 -0.1117893004 0.02800887784" rpy="-0.785393176 -0.06981242277 0.845026119" />
-            <geometry>
-                <box size="0.04 0.04 0.01" />
-            </geometry>
-        </collision>
-        <collision>
             <origin xyz="0.07690913134 -0.06851299558 -0.01754819854" rpy="1.500983127 -3.666126471e-06 2.415824556" />
             <geometry>
-                <cylinder radius="0.005" length="0.18" />
+                <cylinder length="0.18" radius="0.005" />
             </geometry>
         </collision>
         <collision>
             <origin xyz="0.05264540883 -0.04689062756 -0.01853816177" rpy="1.5708 -0.0698132 0.845028" />
             <geometry>
-                <cylinder radius="0.023" length="0.04" />
+                <cylinder length="0.04" radius="0.023" />
             </geometry>
         </collision>
     </link>
@@ -402,30 +397,24 @@
             <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0" />
         </inertial>
         <visual>
-            <origin xyz="0 0 0" rpy="0 0 0" />
+            <origin xyz="0.0010251577 -0.0004256539 -0.0186046318" rpy="0 -0.0698132 1.17725" />
             <geometry>
-                <mesh filename="package://lite_description/meshes/right_wrist_pitch_link_visual.stl" />
+                <mesh filename="package://lite_description/meshes/right_wrist_pitch_link_flex.STL" />
             </geometry>
             <material name="lite_wrist_pitch">
                 <color rgba="0.47843137 0.45098039 0.47843137 1.00000000" />
             </material>
         </visual>
         <collision>
-            <origin xyz="0.1513366084 -0.0663160654 0.02735937002" rpy="-0.7853878688 -0.06981242277 1.177248119" />
-            <geometry>
-                <box size="0.04 0.04 0.01" />
-            </geometry>
-        </collision>
-        <collision>
             <origin xyz="0.09509964415 -0.0395609147 -0.01761512239" rpy="1.500983127 -3.666126471e-06 2.748046556" />
             <geometry>
-                <cylinder radius="0.005" length="0.18" />
+                <cylinder length="0.18" radius="0.005" />
             </geometry>
         </collision>
         <collision>
             <origin xyz="0.0651106442 -0.02703434655 -0.01860488611" rpy="1.5708 -0.0698132 1.17725" />
             <geometry>
-                <cylinder radius="0.023" length="0.04" />
+                <cylinder length="0.04" radius="0.023" />
             </geometry>
         </collision>
     </link>
@@ -460,7 +449,7 @@
         <visual>
             <origin xyz="0 0 0" rpy="0 0 0" />
             <geometry>
-                <mesh filename="package://lite_description/meshes/world_root_visual.stl" />
+                <mesh filename="package://lite_description/meshes/world_root.STL" />
             </geometry>
             <material name="lite_world_root">
                 <color rgba="0.92156863 0.92156863 0.92156863 1.00000000" />
@@ -469,7 +458,7 @@
         <collision>
             <origin xyz="-1.937120689e-06 -0.01429721433 0.759186505" rpy="7.346419954e-06 0 3.141592654" />
             <geometry>
-                <cylinder radius="0.054721" length="0.209443" />
+                <cylinder length="0.209443" radius="0.054721" />
             </geometry>
         </collision>
         <collision>
@@ -485,6 +474,21 @@
             <mass value="1e-9" />
             <inertia ixx="1e-12" ixy="0" ixz="0" iyy="1e-12" iyz="0" izz="1e-12" />
         </inertial>
+        <visual>
+            <origin xyz="0.0000061314 0.0885244400 -0.0575010619" rpy="-0.1745204368 -0.0008138665 -3.1407787987" />
+            <geometry>
+                <mesh filename="package://lite_description/meshes/head_camera_link.STL" />
+            </geometry>
+            <material name="lite_head_camera">
+                <color rgba="0.86667 0.90980 1.00000000 1.00000000" />
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0.0000061314 0.0885244400 -0.0575010619" rpy="-0.1745204368 -0.0008138665 -3.1407787987" />
+            <geometry>
+                <mesh filename="package://lite_description/meshes/head_camera_link.STL" />
+            </geometry>
+        </collision>
     </link>
     <link name="left_wrist_camera_link">
         <inertial>
@@ -492,6 +496,21 @@
             <mass value="1e-9" />
             <inertia ixx="1e-12" ixy="0" ixz="0" iyy="1e-12" iyz="0" izz="1e-12" />
         </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 -1.5707963268 3.1415926536" />
+            <geometry>
+                <mesh filename="package://lite_description/meshes/left_wrist_camera_link_flex.STL" />
+            </geometry>
+            <material name="lite_wrist_camera_left">
+                <color rgba="0.47843137 0.45098039 0.47843137 1.00000000" />
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy="0 -1.5707963268 3.1415926536" />
+            <geometry>
+                <mesh filename="package://lite_description/meshes/left_wrist_camera_link_flex.STL" />
+            </geometry>
+        </collision>
     </link>
     <link name="right_wrist_camera_link">
         <inertial>
@@ -499,6 +518,21 @@
             <mass value="1e-9" />
             <inertia ixx="1e-12" ixy="0" ixz="0" iyy="1e-12" iyz="0" izz="1e-12" />
         </inertial>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 -1.5707963268 3.1415926536" />
+            <geometry>
+                <mesh filename="package://lite_description/meshes/right_wrist_camera_link_flex.STL" />
+            </geometry>
+            <material name="lite_wrist_camera">
+                <color rgba="0.47843137 0.45098039 0.47843137 1.00000000" />
+            </material>
+        </visual>
+        <collision>
+            <origin xyz="0 0 0" rpy="0 -1.5707963268 3.1415926536" />
+            <geometry>
+                <mesh filename="package://lite_description/meshes/right_wrist_camera_link_flex.STL" />
+            </geometry>
+        </collision>
     </link>
     <link name="left_gripper_tip_middle_link">
         <inertial>
@@ -753,17 +787,17 @@
     <joint name="head_camera_joint" type="fixed">
         <parent link="world_root" />
         <child link="head_camera_link" />
-        <origin xyz="-1.937121605e-06 -0.1082753717 1.010000795" rpy="-2.3561871804 0 3.1415926264" />
+        <origin xyz="0.0000035494 -0.1035086030 1.0000442046" rpy="-2.5307199923 0.0001998643 3.1415751406" />
     </joint>
     <joint name="left_wrist_camera_joint" type="fixed">
         <parent link="left_wrist_pitch_link" />
         <child link="left_wrist_camera_link" />
-        <origin xyz="0.1237537251 -0.1140010331 0.02440096001" rpy="-2.3561994776 0.0698124228 -2.2965665346" />
+        <origin xyz="0.04059791022 -0.03710193686 0.04707472824" rpy="-1.8325993790 0.0077005230 -2.2965644256" />
     </joint>
     <joint name="right_wrist_camera_joint" type="fixed">
         <parent link="right_wrist_pitch_link" />
         <child link="right_wrist_camera_link" />
-        <origin xyz="0.1542184407 -0.06728357609 0.02433415705" rpy="-2.3562047848 0.0698124228 -1.9643445346" />
+        <origin xyz="0.0505293770 -0.0217101250 0.0470080039" rpy="-1.8325993790 0.0077005230 -1.9643424256" />
     </joint>
     <joint name="left_gripper_tip_middle_joint" type="fixed">
         <parent link="left_wrist_pitch_link" />

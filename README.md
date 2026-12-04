@@ -163,9 +163,9 @@ CAN 通了也不代表电机在总线上，所以 `can_up.sh` 接着会跑 `robs
 `found: 0` 配 `rx=0` 说明总线上没人 ACK（电机没上电 / CANH-CANL 接反 / 没终端电阻）。
 想单独扫某一路：`ros2 run lite_driver robstride_discover --iface can0`。
 
-### 2. 首次：先标定
+### 2. 标定
 
-#### 2.1 替换标定文件
+#### 2.1 替换标定文件（机器人按现场工作人员演示状态摆放）
 
 手工替换标定文件（比如用这台机器之前备份的那份）后，不需要重新 `colcon build`：
 
@@ -185,7 +185,7 @@ CAN 通了也不代表电机在总线上，所以 `can_up.sh` 接着会跑 `robs
 `--zero-can0-ids` / `--zero-can1-ids` 覆盖）。归零后固件零点改变，
 `calibration.yaml` 里的 `homing_offset` 全部作废，必须重新标定。
 
-#### 2.2 先标定（**两个终端**）
+#### 2.2 人工标定（**两个终端**）
 
 标定器需要键盘输入（按提示扳动关节，最后按 Enter 才写出），所以**不能**放进 launch。
 
