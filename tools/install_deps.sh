@@ -20,6 +20,7 @@
 # 用法：
 #   ./tools/install_deps.sh                  # 正常安装
 #   ./tools/install_deps.sh --install-ros    # 机器上还没有 ROS 2 Jazzy 时，先装它再装依赖
+#   ./tools/install_deps.sh --preflight      # 只读预检：报告缺什么、要下多大，不改系统
 #   ./tools/install_deps.sh --dry-run        # 只打印将执行的动作，不改系统
 #   ./tools/install_deps.sh --skip-checksum  # 跳过第 1 步（改动过归档文件时用）
 #
@@ -36,6 +37,7 @@ EXTRA_PKGS=(build-essential cmake git iproute2 can-utils ros-jazzy-realsense2-ca
 DRY_RUN=0
 SKIP_CHECKSUM=0
 INSTALL_ROS=0
+PREFLIGHT=0
 ROS_MIRROR="${ROS_MIRROR:-https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu}"
 
 usage() {
@@ -46,6 +48,7 @@ for arg in "$@"; do
   case "$arg" in
     --dry-run)        DRY_RUN=1 ;;
     --install-ros)    INSTALL_ROS=1 ;;
+    --preflight)      PREFLIGHT=1 ;;
     --skip-checksum)  SKIP_CHECKSUM=1 ;;
     -h|--help)        usage; exit 0 ;;
     *) echo "✗ 未知参数：$arg（用 --help 看用法）" >&2; exit 2 ;;
@@ -130,6 +133,165 @@ install_ros() {
 }
 
 # ---------------------------------------------------------------------------
+# 预检：只读，报告缺什么、要下多大；不改系统
+# ---------------------------------------------------------------------------
+warn() { printf '   ! %s\n' "$1"; }
+
+preflight() {
+  local -i rc=0 have_ros=0
+  local -a pkgs=() missing=()
+  local p k newest
+
+  section "预检（只读，不安装任何东西）"
+
+  # --- 系统 ---
+  if [[ -f /etc/os-release ]]; then
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    info "系统    : ${PRETTY_NAME:-未知} / $(dpkg --print-architecture 2>/dev/null || echo '?')"
+    if [[ "${ID:-}" != "ubuntu" ]]; then
+      warn "不是 Ubuntu（ID=${ID:-?}）—— 本包只支持 Ubuntu 24.04"
+      rc=1
+    elif [[ "${VERSION_ID:-}" != "24.04" ]]; then
+      warn "Ubuntu ${VERSION_ID:-?} —— 需要 24.04 (noble) 才有 Jazzy 二进制包"
+      rc=1
+    fi
+  else
+    warn "找不到 /etc/os-release，无法判断发行版"
+    rc=1
+  fi
+
+  # --- 路径 / locale ---
+  if printf '%s' "$WORKSPACE" | LC_ALL=C grep -qP '[^\x00-\x7F]' 2>/dev/null; then
+    warn "路径含非 ASCII 字符：$WORKSPACE"
+    info "        rosidl 处理不了，构建会失败；建议 mv 到 ~/lite-community"
+    rc=1
+  else
+    info "路径    : $WORKSPACE（纯 ASCII）"
+  fi
+  info "locale  : $(locale 2>/dev/null | awk -F= '/^LANG=/{print $2; exit}')"
+
+  # --- ROS / rosdep / 权限 ---
+  if [[ -f "$ROS_SETUP" ]]; then
+    quiet_source "$ROS_SETUP"
+    info "ROS     : 已安装（ROS_DISTRO=${ROS_DISTRO:-?}）"
+    have_ros=1
+  else
+    info "ROS     : 未安装 —— 将先装 ros-jazzy-desktop + ros-dev-tools（约 1.5 GB）"
+  fi
+  command -v rosdep >/dev/null 2>&1 && info "rosdep  : 可用" || info "rosdep  : 不可用（随 ROS 一起装）"
+  if [[ "$(id -u)" -eq 0 ]]; then
+    info "权限    : root"
+  elif sudo -n true 2>/dev/null; then
+    info "权限    : sudo 免密"
+  else
+    info "权限    : 需要输入 sudo 密码"
+  fi
+
+  # --- 归档完整性 ---
+  if (( SKIP_CHECKSUM )); then
+    info "归档    : 已跳过校验（--skip-checksum）"
+  elif sha256sum -c SHA256SUMS --quiet >/dev/null 2>&1; then
+    info "归档    : SHA256SUMS 校验通过"
+  else
+    warn "归档校验失败 —— 解压不完整或被改动"
+    rc=1
+  fi
+
+  # --- apt 索引 ---
+  newest="$(find /var/lib/apt/lists -name '*_Packages' -printf '%TY-%Tm-%Td\n' 2>/dev/null | sort | tail -1 || true)"
+  if [[ -z "$newest" ]]; then
+    warn "apt 索引为空 —— 先 sudo apt-get update，否则下面的计划不准"
+    rc=1
+  else
+    info "apt 索引: 最近更新 $newest"
+  fi
+
+  # --- pinocchio 兼容层 ---
+  if [[ -f "$WORKSPACE/third_party/pinocchio-4.0.0/opt/ros/jazzy/lib/x86_64-linux-gnu/libpinocchio_default.so.4.0.0" ]]; then
+    info "pinocchio: third_party 里的 4.0.0 已就位"
+  else
+    warn "third_party/pinocchio-4.0.0 缺失 —— 预编译库会 exit 127"
+    rc=1
+  fi
+
+  # --- 依赖差异 ---
+  if (( have_ros )) && command -v rosdep >/dev/null 2>&1; then
+    while read -r k; do
+      while read -r p; do
+        [[ -n "$p" ]] && pkgs+=("$p")
+      done < <(rosdep resolve "$k" 2>/dev/null | grep -v '^#' | grep -v '^$')
+    done < <(rosdep keys --from-paths src 2>/dev/null | sort -u)
+    pkgs+=("${EXTRA_PKGS[@]}")
+
+    local -a uniq=()
+    while read -r p; do
+      [[ -n "$p" ]] && uniq+=("$p")
+    done < <(printf '%s\n' "${pkgs[@]}" | sort -u)
+    pkgs=("${uniq[@]}")
+
+    for p in "${pkgs[@]}"; do
+      if ! dpkg-query -W -f='${Status}' "$p" 2>/dev/null | grep -q 'install ok installed'; then
+        missing+=("$p")
+      fi
+    done
+
+    info ""
+    if (( ${#missing[@]} == 0 )); then
+      info "依赖    : 全部已安装（${#pkgs[@]} 个 apt 包）"
+    else
+      local n_ros=0 n_other=0
+      for p in "${missing[@]}"; do
+        [[ "$p" == ros-jazzy-* ]] && n_ros=$((n_ros + 1)) || n_other=$((n_other + 1))
+      done
+      info "依赖    : 缺 ${#missing[@]} 个直接依赖（ROS 包 $n_ros / Ubuntu 包 $n_other）"
+
+      local sim n_new n_upg uris n_dl size_h
+      if sim="$(LC_ALL=C apt-get -s install -y "${missing[@]}" 2>&1)"; then
+        n_new=$(printf '%s\n' "$sim" | sed -n 's/.* \([0-9][0-9]*\) newly installed.*/\1/p' | head -1)
+        n_upg=$(printf '%s\n' "$sim" | sed -n 's/^\([0-9][0-9]*\) upgraded,.*/\1/p' | head -1)
+        uris="$(LC_ALL=C apt-get --print-uris -y install "${missing[@]}" 2>/dev/null || true)"
+        n_dl=$(printf '%s\n' "$uris" | grep -c "^'" || true)
+        size_h=$(printf '%s\n' "$uris" | grep "^'" | awk '{s+=$3} END{ if (s>0) printf "%.1f MB", s/1048576 }')
+        info "          连带新装 ${n_new:-?} 个、升级 ${n_upg:-?} 个；需下载 ${n_dl:-?} 个包，约 ${size_h:-未知}"
+        info "          缺的前几个：$(printf '%s ' "${missing[@]:0:5}")"
+      else
+        warn "apt 模拟失败（索引缺失或解析不到包），无法估算体积"
+        printf '%s\n' "$sim" | tail -2 | sed 's/^/       /'
+      fi
+      rc=1
+    fi
+  else
+    info ""
+    info "依赖    : 无法精确计算（ROS 未安装）—— 先跑 --install-ros 再预检"
+    rc=1
+  fi
+
+  # --- 硬件（仅提示） ---
+  local ncan
+  ncan=$(ip -br link 2>/dev/null | grep -c '^can' || true)
+  if (( ncan == 0 )); then
+    warn "没有 canX 接口（没插 USB-CAN 时正常，真机才需要）"
+  else
+    info "硬件    : 发现 $ncan 个 canX 接口"
+  fi
+  if command -v lsusb >/dev/null 2>&1 && lsusb 2>/dev/null | grep -qi '8086'; then
+    info "硬件    : 检测到 Intel 设备（可能是 RealSense）"
+  fi
+
+  # --- 结论 ---
+  echo
+  if (( rc == 0 )); then
+    info "结论：依赖齐全，无需安装。"
+  else
+    info "结论：有缺失或环境问题（见上面的 ! 行）。"
+    info "      安装依赖：./tools/install_deps.sh"
+    (( have_ros )) || info "      先装 ROS：./tools/install_deps.sh --install-ros"
+  fi
+  return "$rc"
+}
+
+# ---------------------------------------------------------------------------
 # 前置检查
 # ---------------------------------------------------------------------------
 section "前置检查"
@@ -144,12 +306,19 @@ fi
 (( DRY_RUN )) && SUDO=""
 
 if [[ ! -f "$ROS_SETUP" ]]; then
-  if (( INSTALL_ROS )); then
+  if (( PREFLIGHT )); then
+    : # 预检自己会报告「ROS 未安装」，不在这里退出
+  elif (( INSTALL_ROS )); then
     install_ros
   else
     ros_help
     fail "没有 ROS 2 Jazzy —— 先按上面的方法装，或加 --install-ros 让本脚本装"
   fi
+fi
+
+if (( PREFLIGHT )); then
+  preflight
+  exit $?
 fi
 
 command -v rosdep >/dev/null 2>&1 || fail "找不到 rosdep —— ROS 安装不完整（缺 python3-rosdep）"

@@ -28,7 +28,8 @@
 ## 装配方式
 
 ```bash
-./tools/install_deps.sh     # 校验 SHA256SUMS + rosdep install + 系统工具
+./tools/install_deps.sh --preflight   # 只读：报告缺哪些包、下载体积、源
+./tools/install_deps.sh               # 校验 SHA256SUMS + rosdep install + 系统工具
 ```
 
 `install_deps.sh` 做四件事：`sha256sum -c SHA256SUMS`、载入 Jazzy、`rosdep install --from-paths src --ignore-src -r -y`、`apt-get install build-essential cmake git iproute2 can-utils`。

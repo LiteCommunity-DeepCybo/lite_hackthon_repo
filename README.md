@@ -12,7 +12,8 @@ noble 有二进制包）。如果还没装，第一条命令加 `--install-ros` 
 
 ```bash
 cd <工作区>
-./tools/install_deps.sh --install-ros   # 新机器上还没有 ROS 2 Jazzy 时用；已有则等同普通安装
+./tools/install_deps.sh --preflight     # 只读预检：先看缺什么、要下多大，不改系统
+./tools/install_deps.sh --install-ros   # 确认后再装；新机器还没有 ROS 2 Jazzy 时它会先装
 ./tools/check_deps.sh
 ./tools/build.sh
 ./tools/check_build.sh
@@ -29,6 +30,11 @@ source tools/env.sh          # 之后每个新终端都只要这一句
 `ros-jazzy-realsense2-camera` 是 RealSense 相机驱动，没有任何 `package.xml` 声明它，
 rosdep 不会装，所以显式拉。想先看一遍
 不改系统，用 `./tools/install_deps.sh --dry-run`。
+
+`install_deps.sh --preflight` 是陌生机器上的第一步，**只读不安装**：报告系统/路径/locale、
+ROS 与 rosdep 状态、归档是否完整、apt 索引新鲜度、pinocchio 兼容层，以及「缺哪些包、
+要下多大、从哪个源来」。有缺失时退出码 1，齐全时 0，可以直接当脚本判断用。它不做
+`apt-get update`，所以索引过旧时会提示你先更新。
 
 `check_deps.sh` 紧接着做自检：OS/ROS 版本、26 个 ROS 包是否齐全、yaml-cpp / Eigen / curl /
 zlib / 编译链、pinocchio 兼容层（含构建后的 SONAME 软链）、Python 库、CAN 工具与接口。
