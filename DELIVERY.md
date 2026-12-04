@@ -34,6 +34,7 @@ source tools/env.sh                 # 之后每个新终端都只要这一句
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v0.1.0-rc6 | 2026-12-04 | `install_deps.sh --preflight` 只读预检；新增相机栈与 MoveIt 组件依赖；附带 `tools/install-dsh.sh` 并在 README 加 dsh 附录 |
 | v0.1.0-rc5 | 2026-12-03 | 统一「下一步」提示（install_deps / check_build）；`can_up.sh apply` 输出精简 |
 | v0.1.0-rc4 | 2026-12-03 | `install_deps.sh` 支持 `--install-ros`：新机器缺 ROS 2 Jazzy 时给出指引或直接安装 |
 | v0.1.0-rc3 | 2026-12-03 | 依赖脚本增加 `ros-jazzy-realsense2-camera`；加入 CI 完整性校验 |
