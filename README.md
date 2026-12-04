@@ -163,7 +163,29 @@ CAN 通了也不代表电机在总线上，所以 `can_up.sh` 接着会跑 `robs
 `found: 0` 配 `rx=0` 说明总线上没人 ACK（电机没上电 / CANH-CANL 接反 / 没终端电阻）。
 想单独扫某一路：`ros2 run lite_driver robstride_discover --iface can0`。
 
-### 2. 首次：先标定（**两个终端**）
+### 2. 首次：先标定
+
+#### 2.1 替换标定文件
+
+手工替换标定文件（比如用这台机器之前备份的那份）后，不需要重新 `colcon build`：
+
+```bash
+./tools/sync_calibration.sh          # src → install，覆盖前先备份
+./tools/sync_calibration.sh --check  # 只比较不写；有差异时退出码 1
+```
+
+需要把电机**编码器归零**时：
+
+```bash
+./tools/sync_calibration.sh --zero-check   # 只读：查看各电机当前 mechPos
+./tools/sync_calibration.sh --zero         # 归零双臂（先停 bringup；加 --yes 跳过确认）
+```
+
+`can0` 与 `can1` 分开归零（默认 ID：左臂 11–18、右臂 21–28，可用
+`--zero-can0-ids` / `--zero-can1-ids` 覆盖）。归零后固件零点改变，
+`calibration.yaml` 里的 `homing_offset` 全部作废，必须重新标定。
+
+#### 2.2 先标定（**两个终端**）
 
 标定器需要键盘输入（按提示扳动关节，最后按 Enter 才写出），所以**不能**放进 launch。
 
@@ -197,16 +219,9 @@ ros2 run lite_calibration calibrate \
 
 标定完成后 **Ctrl-C 停掉终端 1**，再用新标定重新起栈（下一步）。
 
-> 想同时把当前位置写成电机固件零点（持久化）：在上面那条 `calibrate` 命令后加 `--zero`。
-> 这一条**不可逆**，确认当前姿态就是想要的零位再用。
-
-> 手工替换标定文件（比如用这台机器之前备份的那份）后，不需要重新 `colcon build`：
-> `./tools/sync_calibration.sh` 把它从 `src/` 同步到 `install/`（覆盖前先备份），
-> `./tools/sync_calibration.sh --check` 只比较不写、有差异时退出码 1。
->
-> 需要把电机**编码器归零**时用 `./tools/sync_calibration.sh --zero`（先停 bringup；
-> `--zero-check` 只读查看当前 mechPos，`--yes` 跳过确认）。归零后固件零点改变，
-> `calibration.yaml` 里的 `homing_offset` 全部作废，必须重新标定。
+> 上面那条 `calibrate` 命令带 `--zero`：它会在采样**之前**把当前位置写成固件零点。
+> 这一步**不可逆**，确认当前姿态就是想要的零位再运行；只想归零、不想标定，用
+> `./tools/sync_calibration.sh --zero`。
 
 ### 3. 终端 1：底层（真机）
 
