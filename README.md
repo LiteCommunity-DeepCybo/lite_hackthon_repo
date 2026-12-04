@@ -317,12 +317,4 @@ export DEEPSEEK_API_KEY=sk-...
 
 Key 只保存在 `~/.dsh/` 下（权限 600），**不要提交到仓库，也不要随交付包分发**；换机器需要重新填。
 
-### 4. 离线环境
 
-装 dsh 需要联网（NodeSource / nodejs.org / npm registry）。没有外网时用内网镜像：
-
-```bash
-./tools/install-dsh.sh --registry https://<内网 npm registry>
-```
-
-或者先手工装好 Node ≥ 24.9，再单独执行 `npm install -g @deepseek-ai/dsh`。
