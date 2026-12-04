@@ -58,6 +58,9 @@ zlib / 编译链、pinocchio 兼容层（含构建后的 SONAME 软链）、Pyth
 `third_party/`、`tools/`；改了这些内容后重跑一次即可，`./tools/gen_sha256sums.sh -c`
 只复核不改文件。`build/`、`install/`、`log/`、`roslog/` 与 `tools/domain.env` 不入清单。
 
+`dsh`（DeepSeek Harness）工作台是**可选**的，不参与本包构建，单独安装即可 ——
+见文末「附录：安装并打开 dsh」。
+
 脚本改不了你当前终端的变量，所以最后那条 `source tools/env.sh` 要自己执行。
 
 ### DDS 域号（10 个组）
@@ -106,6 +109,28 @@ ros2 run lite_move_controller run_circle_square.py --enable-gripper --duration 4
 ```
 
 上面用的是 16 关节（双臂 + 夹爪）。没装夹爪的机器则把三处一起换掉：`mode:=arms`、`joint_mode:=arms`、`--no-gripper` —— 否则驱动会去使能不存在的 id 18/28。实机接入方式、CAN 映射、标定与启动参数见 `src/lite_motor_controller/lite_bringup/README.md`。模拟硬件结果与实机跟踪记录应分别评估。
+
+## 清理残留进程
+
+反复调试后终端里容易留下好几套 bringup / move_controller，尤其是被 Ctrl-Z 挂起的
+（`T` 状态，不再响应但仍在图里注册）。重复的发布者会让 Move 直接进 FAULT
+（`发现重复的运动命令/状态/机器人描述发布者`）。用脚本查询和清理：
+
+```bash
+./tools/cleanup_ros_processes.sh                 # 只查询，打印进程表和角色
+./tools/cleanup_ros_processes.sh --kill -y       # 清理全部
+./tools/cleanup_ros_processes.sh --keep-newest   # 每类只保留最新一套，其余清理
+```
+
+脚本先 `SIGCONT` 再 `SIGTERM`（`T` 状态收不到 TERM），超时后升级 `SIGKILL`；
+只处理本工作空间 `install/` 下的进程和 `ros2 launch lite_*` 父进程，
+不会碰其它工程的 `ros2_control_node` / `rviz2`。
+
+标定栈（`ros2 launch lite_calibration calibrate.launch.py`）同样在清理范围内 ——
+它的 `ros2_control_node` / `robot_state_publisher` 命令行里不带工作空间路径，
+是靠父进程被一起圈进来的。注意 `--keep-newest` 只保留 bringup 和 move_controller
+两类，**标定栈不参与"保留"，会被整体清掉**。
+
 
 ## 在实机上运行左圆右方
 
@@ -255,23 +280,49 @@ MIT 指令 —— 表现为"进程都停了，手臂还带电、甚至持续抖�
 "先 Move、后底层"的次序 `SIGINT` 各 `ros2 launch`，**默认绝不 SIGKILL** → 最后报告残留进程
 并校验 CAN 总线是否已静默。
 
-## 清理残留进程
+## 附录：安装并打开 dsh（DeepSeek Harness）
 
-反复调试后终端里容易留下好几套 bringup / move_controller，尤其是被 Ctrl-Z 挂起的
-（`T` 状态，不再响应但仍在图里注册）。重复的发布者会让 Move 直接进 FAULT
-（`发现重复的运动命令/状态/机器人描述发布者`）。用脚本查询和清理：
+`dsh` 是配套的 Web 工作台，**不参与本包的构建与运行**，装不装都不影响机器人。它没有并进
+`install_deps.sh`：dsh 装的是 Node 工具链，失败了不该让「依赖安装」整体报错。
+
+### 1. 安装
 
 ```bash
-./tools/cleanup_ros_processes.sh                 # 只查询，打印进程表和角色
-./tools/cleanup_ros_processes.sh --kill -y       # 清理全部
-./tools/cleanup_ros_processes.sh --keep-newest   # 每类只保留最新一套，其余清理
+chmod +x tools/install-dsh.sh
+./tools/install-dsh.sh                     # 系统级，需要 sudo（推荐）
+# ./tools/install-dsh.sh --user            # 用户级，装到 ~/.local，不需要 sudo
+# ./tools/install-dsh.sh --registry https://registry.npmmirror.com   # 国内换 npm 镜像
 ```
 
-脚本先 `SIGCONT` 再 `SIGTERM`（`T` 状态收不到 TERM），超时后升级 `SIGKILL`；
-只处理本工作空间 `install/` 下的进程和 `ros2 launch lite_*` 父进程，
-不会碰其它工程的 `ros2_control_node` / `rviz2`。
+脚本依次做：装 apt 依赖（`curl` / `ca-certificates` / `gnupg` / `build-essential` /
+`python3` / `bubblewrap`）→ 准备 Node ≥ 24.9（系统级走 NodeSource，用户级走官方 tarball）→
+`npm install -g @deepseek-ai/dsh` → 验证 `dsh --version` 和 `--help`。想顺带做一次 Web
+冒烟测试，加 `--verify-web`。
 
-标定栈（`ros2 launch lite_calibration calibrate.launch.py`）同样在清理范围内 ——
-它的 `ros2_control_node` / `robot_state_publisher` 命令行里不带工作空间路径，
-是靠父进程被一起圈进来的。注意 `--keep-newest` 只保留 bringup 和 move_controller
-两类，**标定栈不参与"保留"，会被整体清掉**。
+### 2. 打开
+
+```bash
+dsh web
+```
+
+默认监听 `127.0.0.1:3080` 并自动打开浏览器；不想自动打开用 `dsh web --no-open`。
+
+### 3. 首次添加 API Key
+
+第一次打开会要求填 Key，**联系现场工作人员获取**。填在界面的 Models 页即可，也可以：
+
+```bash
+export DEEPSEEK_API_KEY=sk-...
+```
+
+Key 只保存在 `~/.dsh/` 下（权限 600），**不要提交到仓库，也不要随交付包分发**；换机器需要重新填。
+
+### 4. 离线环境
+
+装 dsh 需要联网（NodeSource / nodejs.org / npm registry）。没有外网时用内网镜像：
+
+```bash
+./tools/install-dsh.sh --registry https://<内网 npm registry>
+```
+
+或者先手工装好 Node ≥ 24.9，再单独执行 `npm install -g @deepseek-ai/dsh`。
