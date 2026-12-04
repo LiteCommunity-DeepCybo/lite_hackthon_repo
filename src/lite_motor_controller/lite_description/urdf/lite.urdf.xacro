@@ -4,7 +4,9 @@
       Xacro source for the checked-in URDF variant. Joint/link transforms and
       mesh frames are preserved from lite_urdf; exposed arm/gripper joint names
       and optional ros2_control metadata follow lite_urdf.
-      Wrist, finger, base and camera geometry follows lite_description20261117.
+      Wrist, finger and camera geometry follows lite_description20261117.
+      The world_root visual keeps world_root_visual.stl (the floor stand);
+      world_root.STL from that drop is a floating column without the base.
     -->
     <xacro:arg name="emit_ros2_control" default="true"/>
     <xacro:arg name="use_fake_hardware" default="true"/>
@@ -449,7 +451,7 @@
         <visual>
             <origin xyz="0 0 0" rpy="0 0 0" />
             <geometry>
-                <mesh filename="package://lite_description/meshes/world_root.STL" />
+                <mesh filename="package://lite_description/meshes/world_root_visual.stl" />
             </geometry>
             <material name="lite_world_root">
                 <color rgba="0.92156863 0.92156863 0.92156863 1.00000000" />
