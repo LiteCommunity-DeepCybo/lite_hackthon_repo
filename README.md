@@ -203,6 +203,10 @@ ros2 run lite_calibration calibrate \
 > 手工替换标定文件（比如用这台机器之前备份的那份）后，不需要重新 `colcon build`：
 > `./tools/sync_calibration.sh` 把它从 `src/` 同步到 `install/`（覆盖前先备份），
 > `./tools/sync_calibration.sh --check` 只比较不写、有差异时退出码 1。
+>
+> 需要把电机**编码器归零**时用 `./tools/sync_calibration.sh --zero`（先停 bringup；
+> `--zero-check` 只读查看当前 mechPos，`--yes` 跳过确认）。归零后固件零点改变，
+> `calibration.yaml` 里的 `homing_offset` 全部作废，必须重新标定。
 
 ### 3. 终端 1：底层（真机）
 
