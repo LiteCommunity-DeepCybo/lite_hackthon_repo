@@ -179,11 +179,18 @@ CAN 通了也不代表电机在总线上，所以 `can_up.sh` 接着会跑 `robs
 ```bash
 ./tools/sync_calibration.sh --zero-check   # 只读：查看各电机当前 mechPos
 ./tools/sync_calibration.sh --zero         # 归零双臂（先停 bringup；加 --yes 跳过确认）
+./tools/sync_calibration.sh --zero --sync  # 归零后立即写回已有标定（固定夹具流程）
 ```
 
 `can0` 与 `can1` 分开归零（默认 ID：左臂 11–18、右臂 21–28，可用
-`--zero-can0-ids` / `--zero-can1-ids` 覆盖）。归零后固件零点改变，
-`calibration.yaml` 里的 `homing_offset` 全部作废，必须重新标定。
+`--zero-can0-ids` / `--zero-can1-ids` 覆盖）。
+
+**固定夹具流程**（摆回夹具 → 归零 → 写回备份标定）用 `--zero --sync`：它会先只读打印
+各电机 `mechPos` 作为「是否已在零位」的证据，归零成功后把已有标定文件写回 `install/`。
+前提是当前姿态**就是这份备份标定所依据的零位**，否则整条臂的姿态会整体偏移。
+
+不走固定夹具时（随便一个姿态归零）用普通的 `--zero`：固件零点改变后
+`calibration.yaml` 里的 `homing_offset` 全部作废，必须重新标定再同步。
 
 #### 2.2 人工标定（**两个终端**）
 

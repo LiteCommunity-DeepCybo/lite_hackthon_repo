@@ -18,6 +18,7 @@
 #   ./tools/sync_calibration.sh --check         # 只比较，不写；有差异退出 1
 #   ./tools/sync_calibration.sh --zero-check    # 只读：打印各电机当前 mechPos
 #   ./tools/sync_calibration.sh --zero          # 归零双臂（持久化！要求确认）
+#   ./tools/sync_calibration.sh --zero --sync   # 归零后立即写回已有标定（固定夹具流程）
 #   ./tools/sync_calibration.sh --zero --yes    # 跳过交互确认
 #   ./tools/sync_calibration.sh --zero --force  # 即使 ros2_control_node 在跑也继续
 #   ./tools/sync_calibration.sh --dry-run       # 只打印将做什么
@@ -41,6 +42,7 @@ DRY_RUN=0
 BACKUP=1
 ASSUME_YES=0
 FORCE=0
+DO_SYNC=0          # --zero 后是否立即同步标定文件
 
 # 默认 CAN ID：与 URDF 的映射一致（左臂 11-18，右臂 21-28）
 CAN0_IDS=(11 12 13 14 15 16 17 18)
@@ -57,6 +59,7 @@ while (( $# )); do
   case "$1" in
     --check)          ACTION="check" ;;
     --zero)           ACTION="zero" ;;
+    --sync)           DO_SYNC=1 ;;
     --zero-check)     ACTION="zero-check" ;;
     --yes)            ASSUME_YES=1 ;;
     --force)          FORCE=1 ;;
@@ -71,6 +74,11 @@ while (( $# )); do
   esac
   shift
 done
+
+if (( DO_SYNC )) && [[ "$ACTION" != "zero" ]]; then
+  printf '✗ --sync 只能与 --zero 一起用（当前动作：%s）\n' "$ACTION" >&2
+  exit 2
+fi
 
 # ---------------------------------------------------------------------------
 # 归零
@@ -88,6 +96,23 @@ ensure_ros() {
   quiet_source "$WORKSPACE/install/setup.bash"
   ros2 pkg prefix lite_driver >/dev/null 2>&1 \
     || fail "找不到 lite_driver —— 先跑 ./tools/build.sh 生成 install/"
+}
+
+zero_precheck_readout() {
+  local iface
+  echo "归零前各电机 mechPos（只读，用来确认是否在固定夹具零位）："
+  for iface in can0 can1; do
+    local -a ids
+    if [[ "$iface" == "can0" ]]; then ids=("${CAN0_IDS[@]}"); else ids=("${CAN1_IDS[@]}"); fi
+    (( ${#ids[@]} )) || continue
+    echo "  --- $iface ---"
+    ros2 run lite_driver set_zero "$iface" "${ids[@]}" --check 2>&1 \
+      | sed -n '/mechPos/,$p' | sed 's/^/    /' || true
+  done
+  echo
+  echo "  ⚠ 若上面出现远离 0 的读数，说明当前姿态不是这份备份标定所依据的零位；"
+  echo "    此时写回备份文件里的 offset 会让整条臂的姿态整体偏移。"
+  echo
 }
 
 do_zero() {
@@ -113,10 +138,19 @@ do_zero() {
   先停掉 bringup（./tools/safe_stop.sh 或 Ctrl-C），或确认无碍后加 --force 继续。"
   fi
 
+  if [[ "$ACTION" == "zero" ]] && (( DO_SYNC )) && (( ! DRY_RUN )); then
+    zero_precheck_readout
+  fi
+
   if [[ "$ACTION" == "zero" ]] && (( ! ASSUME_YES )) && (( ! DRY_RUN )); then
     echo
     echo "------------------------------------------------------------"
-    echo "  归零后所有角度读数基准改变，calibration.yaml 的 homing_offset 全部作废。"
+    if (( DO_SYNC )); then
+      echo "  本次为「固定夹具流程」：归零后会立即把已有标定文件写回 install/。"
+      echo "  前提是当前姿态正好是该文件所依据的零位；否则姿态会整体偏移。"
+    else
+      echo "  归零后所有角度读数基准改变，calibration.yaml 的 homing_offset 全部作废。"
+    fi
     echo "  请确认当前物理姿态就是你要的机械零点。"
     echo "------------------------------------------------------------"
     local ans=""
@@ -166,37 +200,36 @@ do_zero() {
   return "$rc"
 }
 
-if [[ "$ACTION" == "zero" || "$ACTION" == "zero-check" ]]; then
-  do_zero
-  exit $?
-fi
 
-# ---------------------------------------------------------------------------
-# 同步
-# ---------------------------------------------------------------------------
-echo "============================================================"
-echo " 同步标定文件 src → install"
-echo "   src : $SRC"
-echo "   dest: $DEST"
-echo "============================================================"
+do_sync() {
+  # 内含 python heredoc，下面保持原缩进以免破坏其缩进
 
-[[ -f "$SRC" ]] || fail "找不到源标定文件：$SRC"
-[[ -s "$SRC" ]] || fail "源标定文件是空的：$SRC"
+  # ---------------------------------------------------------------------------
+  # 同步
+  # ---------------------------------------------------------------------------
+  echo "============================================================"
+  echo " 同步标定文件 src → install"
+  echo "   src : $SRC"
+  echo "   dest: $DEST"
+  echo "============================================================"
 
-DEST_DIR="$(dirname "$DEST")"
-if [[ ! -d "$DEST_DIR" ]]; then
-  fail "install 里没有 lite_calibration（缺 $DEST_DIR）
-  先跑一次 ./tools/build.sh 生成 install/，再来同步。"
-fi
+  [[ -f "$SRC" ]] || fail "找不到源标定文件：$SRC"
+  [[ -s "$SRC" ]] || fail "源标定文件是空的：$SRC"
 
-if [[ -L "$DEST" ]]; then
-  if [[ "$(readlink -f "$DEST")" == "$(readlink -f "$SRC")" ]]; then
-    echo "   两者是同一个文件（colcon --symlink-install），无需同步"
-    exit 0
+  DEST_DIR="$(dirname "$DEST")"
+  if [[ ! -d "$DEST_DIR" ]]; then
+    fail "install 里没有 lite_calibration（缺 $DEST_DIR）
+    先跑一次 ./tools/build.sh 生成 install/，再来同步。"
   fi
-fi
 
-if ! /usr/bin/python3 - "$SRC" <<'PY'
+  if [[ -L "$DEST" ]]; then
+    if [[ "$(readlink -f "$DEST")" == "$(readlink -f "$SRC")" ]]; then
+      echo "   两者是同一个文件（colcon --symlink-install），无需同步"
+      exit 0
+    fi
+  fi
+
+  if ! /usr/bin/python3 - "$SRC" <<'PY'
 import sys, yaml
 p = sys.argv[1]
 try:
@@ -214,52 +247,73 @@ for name, spec in data.items():
         print(f'  关节 {name} 既没有 homing_offset 也没有 closed_position', file=sys.stderr); sys.exit(1)
 print(f'  校验通过：{len(data)} 个关节')
 PY
-then
-  fail "源标定文件看起来不是合法的 calibration.yaml"
-fi
-
-SRC_SUM="$(sha256sum "$SRC" | cut -d' ' -f1)"
-if [[ -f "$DEST" ]]; then
-  DEST_SUM="$(sha256sum "$DEST" | cut -d' ' -f1)"
-else
-  DEST_SUM=""
-fi
-
-if [[ "$SRC_SUM" == "$DEST_SUM" ]]; then
-  echo "   已一致，无需操作（sha256 ${SRC_SUM:0:12}…）"
-  exit 0
-fi
-
-if [[ "$ACTION" == "check" ]]; then
-  echo "   有差异："
-  echo "     src  ${SRC_SUM:0:12}…  $(stat -c %y "$SRC" | cut -d. -f1)"
-  echo "     dest ${DEST_SUM:0:12}…  $([[ -f "$DEST" ]] && stat -c %y "$DEST" | cut -d. -f1 || echo '不存在')"
-  exit 1
-fi
-
-if (( DRY_RUN )); then
-  echo "   [dry-run] 将执行："
-  if (( BACKUP )) && [[ -f "$DEST" ]]; then
-    echo "     cp -a \"$DEST\" \"$DEST.bak.<时间戳>\""
+  then
+    fail "源标定文件看起来不是合法的 calibration.yaml"
   fi
-  echo "     cp -a \"$SRC\" \"$DEST\""
-  exit 0
+
+  SRC_SUM="$(sha256sum "$SRC" | cut -d' ' -f1)"
+  if [[ -f "$DEST" ]]; then
+    DEST_SUM="$(sha256sum "$DEST" | cut -d' ' -f1)"
+  else
+    DEST_SUM=""
+  fi
+
+  if [[ "$SRC_SUM" == "$DEST_SUM" ]]; then
+    echo "   已一致，无需操作（sha256 ${SRC_SUM:0:12}…）"
+    exit 0
+  fi
+
+  if [[ "$ACTION" == "check" ]]; then
+    echo "   有差异："
+    echo "     src  ${SRC_SUM:0:12}…  $(stat -c %y "$SRC" | cut -d. -f1)"
+    echo "     dest ${DEST_SUM:0:12}…  $([[ -f "$DEST" ]] && stat -c %y "$DEST" | cut -d. -f1 || echo '不存在')"
+    exit 1
+  fi
+
+  if (( DRY_RUN )); then
+    echo "   [dry-run] 将执行："
+    if (( BACKUP )) && [[ -f "$DEST" ]]; then
+      echo "     cp -a \"$DEST\" \"$DEST.bak.<时间戳>\""
+    fi
+    echo "     cp -a \"$SRC\" \"$DEST\""
+    exit 0
+  fi
+
+  if (( BACKUP )) && [[ -f "$DEST" ]]; then
+    BAK="$DEST.bak.$(date +%Y%m%d-%H%M%S)"
+    cp -a "$DEST" "$BAK"
+    echo "   已备份旧文件：$BAK"
+  fi
+
+  cp -a "$SRC" "$DEST"
+
+  NEW_SUM="$(sha256sum "$DEST" | cut -d' ' -f1)"
+  if [[ "$NEW_SUM" != "$SRC_SUM" ]]; then
+    fail "写入后校验不一致（src ${SRC_SUM:0:12}… / dest ${NEW_SUM:0:12}…）"
+  fi
+
+  echo "   ✓ 已同步（sha256 ${NEW_SUM:0:12}…，$(stat -c %s "$DEST") 字节）"
+  echo
+  echo " 重启 bringup 即生效；不需要 colcon build。"
+  echo " 注意：下一次 colcon build 会用 src 的版本重新生成 install 副本（内容相同）。"
+
+
+}
+
+if [[ "$ACTION" == "zero" || "$ACTION" == "zero-check" ]]; then
+  do_zero
+  rc=$?
+  if (( rc == 0 )) && [[ "$ACTION" == "zero" ]] && (( DO_SYNC )); then
+    echo
+    do_sync || rc=$?
+    if (( rc == 0 )); then
+      echo
+      echo "下一步（验证）：重启 bringup，核对 /joint_states 与实物姿态："
+      echo "  ros2 topic echo /joint_states --once"
+    fi
+  fi
+  exit "$rc"
 fi
 
-if (( BACKUP )) && [[ -f "$DEST" ]]; then
-  BAK="$DEST.bak.$(date +%Y%m%d-%H%M%S)"
-  cp -a "$DEST" "$BAK"
-  echo "   已备份旧文件：$BAK"
-fi
-
-cp -a "$SRC" "$DEST"
-
-NEW_SUM="$(sha256sum "$DEST" | cut -d' ' -f1)"
-if [[ "$NEW_SUM" != "$SRC_SUM" ]]; then
-  fail "写入后校验不一致（src ${SRC_SUM:0:12}… / dest ${NEW_SUM:0:12}…）"
-fi
-
-echo "   ✓ 已同步（sha256 ${NEW_SUM:0:12}…，$(stat -c %s "$DEST") 字节）"
-echo
-echo " 重启 bringup 即生效；不需要 colcon build。"
-echo " 注意：下一次 colcon build 会用 src 的版本重新生成 install 副本（内容相同）。"
+do_sync
+exit $?
