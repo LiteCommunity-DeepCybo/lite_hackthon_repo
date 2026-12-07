@@ -34,6 +34,7 @@ source tools/env.sh                 # 之后每个新终端都只要这一句
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v0.1.0-rc8 | 2026-12-07 | 结构变更：ROS 工作区移入 `lite_ws/`；新增 6 个包（mcp_server / moveit2 / vision×4），共 16 个包 |
 | v0.1.0-rc7 | 2026-12-04 | 来自 `lite_motor_controller-feat-lite-description-20261204` 分支：新增相机/腕部/指爪 flex 网格，修复 `world_root` 底座（RViz 中架子消失） |
 | v0.1.0-rc6 | 2026-12-04 | `install_deps.sh --preflight` 只读预检；新增相机栈与 MoveIt 组件依赖；附带 `tools/install-dsh.sh` 并在 README 加 dsh 附录 |
 | v0.1.0-rc5 | 2026-12-03 | 统一「下一步」提示（install_deps / check_build）；`can_up.sh apply` 输出精简 |

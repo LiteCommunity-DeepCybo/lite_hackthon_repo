@@ -32,7 +32,7 @@
 ./tools/install_deps.sh               # 校验 SHA256SUMS + rosdep install + 系统工具
 ```
 
-`install_deps.sh` 做四件事：`sha256sum -c SHA256SUMS`、载入 Jazzy、`rosdep install --from-paths src --ignore-src -r -y`、`apt-get install build-essential cmake git iproute2 can-utils`。
+`install_deps.sh` 做四件事：`sha256sum -c SHA256SUMS`、载入 Jazzy、`rosdep install --from-paths lite_ws/src --ignore-src -r -y`、`apt-get install build-essential cmake git iproute2 can-utils`。
 
 ## rosdep 解析出的 apt 包（44 个 ROS 包）
 
@@ -101,7 +101,7 @@ ros-jazzy-moveit-ros-visualization ros-jazzy-moveit-setup-assistant
 
 | 路径 | 原因 |
 |---|---|
-| `build/` `install/` `log/` `roslog/` | colcon 与运行期产物，每台机器本地生成 |
+| `lite_ws/build/` `lite_ws/install/` `lite_ws/log/` `lite_ws/roslog/` | colcon 与运行期产物，每台机器本地生成 |
 | `tools/domain.env` | 本机 DDS 组号，由 `./tools/select_domain.sh` 生成 |
 
 包内没有任何 submodule，也没有指向仓库外的构建依赖。

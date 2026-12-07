@@ -23,7 +23,7 @@ source tools/env.sh          # 之后每个新终端都只要这一句
 
 `install_deps.sh` 一次做完四件事：校验 `SHA256SUMS`（942 项，含 `third_party` 里
 pinocchio 4.0.0 的全部库）、载入 ROS 2 Jazzy 环境、
-`rosdep install --from-paths src --ignore-src -r -y`、补齐 rosdep 管不到的包：
+`rosdep install --from-paths lite_ws/src --ignore-src -r -y`、补齐 rosdep 管不到的包：
 
 - **编译链与 CAN**：`build-essential` / `cmake` / `git` / `iproute2` / `can-utils`
 - **RealSense 相机栈**：`ros-jazzy-realsense2-camera` / `camera-info-manager` /
