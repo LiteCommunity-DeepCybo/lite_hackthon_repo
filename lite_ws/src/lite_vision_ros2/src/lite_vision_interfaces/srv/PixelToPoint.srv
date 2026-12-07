@@ -1,0 +1,28 @@
+# 单个像素 → 相机坐标系下的三维点。
+# 输入是**彩色图**的像素（深度已 align 到彩色，两者像素一一对应），
+# 输出在该深度图 header.frame_id（通常是 camera_color_optical_frame）下：
+# x 向右、y 向下、z 沿光轴向前，单位米。
+uint32 u 0                  # 像素列（0 = 最左）
+uint32 v 0                  # 像素行（0 = 最上）
+uint32 window_px 1          # 邻域边长（奇数）：取中值深度抗噪；1 = 只看该像素
+uint32 search_radius_px 0   # 该点无有效深度时向外搜索最近有效像素的半径；0 = 不搜索
+float32 timeout_s 0.0       # <= 0 用节点参数 timeout_s
+bool save_marker true       # 存一张带十字标记的预览图（便于确认点的是哪个像素）
+---
+bool ok
+string message              # 失败时是可行动原因；成功时是简短摘要
+uint32 u                    # 请求的像素
+uint32 v
+uint32 used_u               # 实际取用的像素（搜索时为最近有效像素）
+uint32 used_v
+float32 depth_m             # 该点深度（邻域中值）
+float32 x                   # 相机坐标系下的点（米）
+float32 y
+float32 z
+string frame_id
+float64 stamp_s
+uint32 valid_pixels         # 邻域内有效像素数
+float32 spread_m            # 邻域深度标准差（越小越可信）
+uint32 width                # 深度图尺寸，便于调用方判断 u/v 是否越界
+uint32 height
+string marker_path          # 带十字标记的彩色化预览 PNG（未请求则为空）

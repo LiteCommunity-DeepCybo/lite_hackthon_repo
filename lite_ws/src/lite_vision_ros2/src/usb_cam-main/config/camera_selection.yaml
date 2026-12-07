@@ -1,0 +1,33 @@
+camera_selector:
+  ros__parameters:
+    wrist_left_namespace: "/deepcybo/lite/camera/wrist_left"
+    wrist_right_namespace: "/deepcybo/lite/camera/wrist_right"
+    head_namespace: "/deepcybo/lite/camera/head"
+    probe_namespace: "/deepcybo/lite/camera/probe"
+
+    # Empty means use the installed usb_cam config/params_1.yaml.
+    # By use case (same code, different capture rate):
+    #   config/params_vla.yaml   -> 30 Hz, VLA data collection (≈144 Mbps for 3 cameras)
+    #   config/params_agent.yaml -> 10 Hz, Agent single-frame reads (≈48 Mbps, default)
+    camera_params_file: ""
+
+    # Scan /dev/video0, /dev/video1, ... in natural numeric order.
+    device_glob: "/dev/video*"
+
+    # Most UVC cameras expose a metadata /dev/video node after the capture node.
+    # Keep this true to skip those metadata-only nodes.
+    capture_only: true
+
+    # Stop scanning once L, R, and H have all been assigned.
+    stop_after_all_roles: true
+
+    # Time to let each probe node start before prompting for L/R/H/N.
+    probe_wait_sec: 1.0
+
+    node_name_prefix: "usb_cam"
+
+    # Before probing, stop stale usb_cam nodes that still hold candidate
+    # /dev/video* devices from a previous run.
+    cleanup_busy_devices_on_start: true
+    cleanup_process_match: "usb_cam_node_exe"
+    cleanup_wait_sec: 3.0

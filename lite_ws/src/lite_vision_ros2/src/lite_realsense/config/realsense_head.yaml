@@ -1,0 +1,19 @@
+# lite_depth_server 的默认参数（配合 launch/realsense_head.launch.py）
+lite_depth_server:
+  ros__parameters:
+    # 对齐到彩色后，深度与 RGB 同视场，agent 看到的两张图才指向同一处。
+    # 注意 realsense-ros 4.5x 的话题布局是 /<camera_namespace>/<camera_name>/...：
+    # 默认两个参数都是 camera，所以这里是 /camera/camera/...（旧版 4.4 是 /camera/...）
+    depth_topic: /camera/camera/aligned_depth_to_color/image_raw
+    depth_info_topic: /camera/camera/aligned_depth_to_color/camera_info
+    # 留空 = 自己反投影；若上游已开 pointcloud.enable 可填 /camera/depth/color/points
+    points_topic: ""
+    depth_service: /lite_vision/depth/capture
+    points_service: /lite_vision/points/capture
+    timeout_s: 2.0
+    save_dir: ~/.cache/lite_vision/depth
+    depth_scale_m: 0.001        # 16UC1 以毫米存储
+    min_range_m: 0.05
+    max_range_m: 3.0
+    default_voxel_m: 0.01
+    default_max_points: 200000

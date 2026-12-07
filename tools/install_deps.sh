@@ -5,7 +5,7 @@
 # 按顺序做四件事：
 #   1. 校验归档完整性   sha256sum -c SHA256SUMS --quiet
 #   2. 载入 ROS 2 Jazzy  source /opt/ros/jazzy/setup.bash
-#   3. 安装 ROS 依赖     rosdep install --from-paths src --ignore-src -r -y
+#   3. 安装 ROS 依赖     rosdep install --from-paths lite_ws/src --ignore-src -r -y
 #   4. 补 rosdep 管不到的 apt 包（清单见下面 EXTRA_PKGS）
 #
 # 第 4 步补的是 rosdep 管不到的部分：
@@ -25,7 +25,7 @@
 #   ./tools/install_deps.sh --skip-checksum  # 跳过第 1 步（改动过归档文件时用）
 #
 # 装完的下一步：
-#   PATH=/usr/bin:/bin:$PATH colcon build --base-paths src
+#   ./tools/build.sh
 #   ./tools/setup_pinocchio_compat.sh
 # =============================================================================
 set -euo pipefail
@@ -233,10 +233,12 @@ preflight() {
   # --- 依赖差异 ---
   if (( have_ros )) && command -v rosdep >/dev/null 2>&1; then
     while read -r k; do
-      while read -r p; do
-        [[ -n "$p" ]] && pkgs+=("$p")
+      # rosdep resolve 可能一行返回多个包（如 ffmpeg → ffmpeg libavcodec-dev …），要拆开
+      while read -r line; do
+        [[ -z "$line" ]] && continue
+        for p in $line; do pkgs+=("$p"); done
       done < <(rosdep resolve "$k" 2>/dev/null | grep -v '^#' | grep -v '^$')
-    done < <(rosdep keys --from-paths src 2>/dev/null | sort -u)
+    done < <(rosdep keys --from-paths lite_ws/src 2>/dev/null | sort -u)
     pkgs+=("${EXTRA_PKGS[@]}")
 
     local -a uniq=()
@@ -369,7 +371,7 @@ info "ROS_DISTRO=$ROS_DISTRO"
 # 3) ROS 依赖
 # ---------------------------------------------------------------------------
 section "3/4 rosdep install"
-ROSDEP_ARGS=(install --from-paths src --ignore-src -r -y)
+ROSDEP_ARGS=(install --from-paths lite_ws/src --ignore-src -r -y)
 (( DRY_RUN )) && ROSDEP_ARGS+=(-s)
 
 # ament_python / robstride_hardware 在 rosdep 库里没有定义，-r 会跳过并继续

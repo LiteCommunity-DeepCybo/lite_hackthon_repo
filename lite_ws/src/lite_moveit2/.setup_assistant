@@ -1,0 +1,10 @@
+moveit_setup_assistant_config:
+  urdf:
+    package: lite_moveit2
+    relative_path: urdf/lite.urdf
+  srdf:
+    relative_path: config/lite_000_asm.srdf
+  package_settings:
+    author_name: StvLi
+    author_email: lipeize@deepcybo.com
+    generated_timestamp: 1783762241

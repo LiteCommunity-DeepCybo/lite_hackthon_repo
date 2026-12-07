@@ -6,8 +6,8 @@
 #   · LITE_WS        本工作区根目录（由本文件位置推出，没有绝对路径）
 #   · ROS_DOMAIN_ID  优先读 tools/domain.env（由 select_domain.sh 生成），
 #                    其次读环境变量；两者都没有就报错，避免大家挤在域 0 上
-#   · ROS_HOME       指向工作区下 roslog/，避免 ~/.ros 权限问题
-#   · 顺带摘掉 conda，并把 /opt/ros/jazzy 与本工作区的 install/ 载入
+#   · ROS_HOME       指向 lite_ws/roslog/，避免 ~/.ros 权限问题
+#   · 顺带摘掉 conda，并把 /opt/ros/jazzy 与 lite_ws/install 载入
 #
 # 用法（当前终端直接生效）：
 #     source tools/env.sh
@@ -18,9 +18,10 @@
 # ⚠️ 本文件必须 source，不能直接执行；它没有任何绝对路径。
 # =============================================================================
 
-# 1) 工作区 = 本文件所在目录（tools/）的上一级
+# 1) 仓库根 = tools/ 的上一级；ROS 工作区固定在 <仓库根>/lite_ws
 _LITE_TOOLS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-export LITE_WS="$(cd "$_LITE_TOOLS_DIR/.." && pwd)"
+export LITE_REPO="$(cd "$_LITE_TOOLS_DIR/.." && pwd)"
+export LITE_WS="$LITE_REPO/lite_ws"
 
 # 2) 摘掉 conda：它的 protobuf / yaml-cpp 会让构建期 #error、运行期 dlopen 失败
 export PATH="$(echo "$PATH" | tr ':' '\n' \
@@ -67,7 +68,8 @@ set -u
 
 # 6) 统一的提示头（脚本里可以调用 _lite_env_report）
 _lite_env_report() {
-  echo "  工作区       : $LITE_WS"
+  echo "  仓库         : $LITE_REPO"
+  echo "  ROS 工作区   : $LITE_WS"
   echo "  ROS_DOMAIN_ID: $ROS_DOMAIN_ID"
   echo "  ROS_HOME     : $ROS_HOME"
   echo "  ROS 发行版    : ${ROS_DISTRO:-未载入}"

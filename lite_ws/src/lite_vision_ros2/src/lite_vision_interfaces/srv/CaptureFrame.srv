@@ -1,0 +1,20 @@
+# 一次性 RGB 单帧快照（JPEG；服务只缓存最新帧，**不碰设备、不推流**）。
+#
+# 服务端（lite_frame_service）订阅三路 .../image_raw/compressed 并保留最新一帧：
+# 帧龄 <= fresh_age_s 立刻返回，否则最多等 timeout_s 等一帧更新的；等不到就 ok=false。
+# 头部与腕部走同一套逻辑（RealSense 的深度特判在 lite_realsense，不在本接口）。
+string camera "head"        # head | wrist_left | wrist_right（别名 left/right）
+float32 timeout_s 2.0       # 等一帧的上限（秒）；<= 0 用节点参数 timeout_s
+bool save_file false        # 是否把这张 JPEG 落盘
+string save_path ""         # 目录或 .jpg；空 = 节点参数 save_dir
+---
+bool ok
+string message              # 失败时是可行动的原因；成功时是简短摘要
+string camera               # 解析后的规范名
+uint32 width
+uint32 height
+string encoding             # "jpeg"（相机 MJPEG 直通，未二次编码）
+string frame_id
+float64 stamp_s
+uint8[] image               # JPEG 字节；失败时为空
+string saved_path           # 落盘路径（未请求则为空）

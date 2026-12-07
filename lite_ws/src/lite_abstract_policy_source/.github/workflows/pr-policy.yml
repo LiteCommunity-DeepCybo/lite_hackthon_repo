@@ -1,0 +1,64 @@
+name: pr-policy
+
+# 目的：约束"怎么提 PR"，而不是"代码对不对"。
+# 分支名必须落在约定的前缀里，PR 必须写清范围，且不能是别人分支的直接镜像。
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  branch-naming:
+    name: branch-naming
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail closed when the head branch is a protected branch name
+        env:
+          # 通过 env 传入而不是直接插值：分支名是外部可控字符串，避免脚本注入
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          echo "head branch: ${BRANCH}"
+          case "${BRANCH}" in
+            main|master)
+              echo "::error::不要在 main/master 上直接改：请在新分支上改，再向 main 提 PR"
+              exit 1
+              ;;
+          esac
+
+      - name: Enforce the branch prefix convention
+        env:
+          BRANCH: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          case "${BRANCH}" in
+            feat/*|feature/*|fix/*|hotfix/*|docs/*|refactor/*|test/*|tests/*|ci/*|chore/*)
+              echo "ok: ${BRANCH}"
+              ;;
+            *)
+              echo "::error::分支名不符合约定：${BRANCH}。允许的前缀：feat/ feature/ fix/ hotfix/ docs/ refactor/ test/ tests/ ci/ chore/"
+              exit 1
+              ;;
+          esac
+
+      - name: Require a PR description that states the scope
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          set -euo pipefail
+          if [ "${#PR_BODY}" -lt 40 ]; then
+            echo "::error::PR 描述太短（${#PR_BODY} 字符）：请写清改了什么、为什么、怎么验证（模板见 .github/pull_request_template.md）"
+            exit 1
+          fi
+          case "${PR_BODY}" in
+            *"验证"*|*"如何验证"*|*"Test"*|*"Checklist"*|*"- [x]"*)
+              echo "ok: 描述里提到了验证方式"
+              ;;
+            *)
+              echo "::error::PR 描述里没有验证方式：请补上'如何验证'（跑过的命令、看的日志、真机结果）"
+              exit 1
+              ;;
+          esac

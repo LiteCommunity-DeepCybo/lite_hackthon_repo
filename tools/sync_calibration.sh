@@ -32,8 +32,8 @@ set -euo pipefail
 
 WORKSPACE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
-SRC_DEFAULT="$WORKSPACE/src/lite_motor_controller/lite_calibration/config/calibration.yaml"
-DEST_DEFAULT="$WORKSPACE/install/lite_calibration/share/lite_calibration/config/calibration.yaml"
+SRC_DEFAULT="$WORKSPACE/lite_ws/src/lite_motor_controller/lite_calibration/config/calibration.yaml"
+DEST_DEFAULT="$WORKSPACE/lite_ws/install/lite_calibration/share/lite_calibration/config/calibration.yaml"
 
 SRC="$SRC_DEFAULT"
 DEST="$DEST_DEFAULT"
@@ -93,7 +93,7 @@ quiet_source() {
 ensure_ros() {
   command -v ros2 >/dev/null 2>&1 || quiet_source /opt/ros/jazzy/setup.bash
   command -v ros2 >/dev/null 2>&1 || fail "找不到 ros2 —— 这台机器还没装 ROS 2 Jazzy"
-  quiet_source "$WORKSPACE/install/setup.bash"
+  quiet_source "$WORKSPACE/lite_ws/install/setup.bash"
   ros2 pkg prefix lite_driver >/dev/null 2>&1 \
     || fail "找不到 lite_driver —— 先跑 ./tools/build.sh 生成 install/"
 }

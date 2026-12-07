@@ -1,0 +1,41 @@
+# PhysBrain MCP 配置。赛场上只需要改这一段：模型地址、模型名、监听地址与 token。
+server:
+  host: 127.0.0.1      # 跨机开放时改 0.0.0.0，并**必须**配 tokens（否则拒绝启动）
+  port: 8800
+  path: /mcp
+  tokens: []           # 也可用环境变量 PHYSBRAIN_MCP_TOKEN（逗号分隔可给多个组）
+
+ollama:
+  base_url: http://192.168.110.10:11434   # 模型服务（当前调试用的笔记本）
+  keep_alive: 5m
+  connect_timeout_s: 5
+
+# 模型：工具面不暴露档位，由 default_tier 决定服务哪一个。
+# （本服务只交付"定位"，所以默认用快的那档；要换大模型改这里 + default_tier）
+models:
+  small:
+    name: physbrain1.5:2b
+    num_ctx: 8192
+    timeout_s: 120
+    note: fast, lower quality
+  large:
+    name: physbrain1.5:8b
+    num_ctx: 4096
+    timeout_s: 240
+    note: slower, best quality
+default_tier: small
+
+# 并发与队列：单张 8 GB 卡同时只跑一个推理
+limits:
+  max_concurrent: 1       # 单张 GPU，同时只跑一个推理
+  queue_wait_s: 20        # 排队超过这个秒数就回 busy + retry_after_s
+  max_image_mb: 12        # 超过直接拒绝，不做静默压缩
+
+# image_path 的沙箱目录（相机帧落到这里，再传给工具）
+image_allow_dir: /tmp
+
+# 预研开关：打开后额外注册 pb_describe / pb_boxes / pb_plan（弱能力）。
+# 默认关闭——它们不在主线工具面上，只在 prestudy/weak-capabilities 分支量化用。
+prestudy:
+  enabled: false
+  max_box_targets: 3

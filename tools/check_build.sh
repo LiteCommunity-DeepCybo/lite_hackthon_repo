@@ -3,7 +3,7 @@
 # check_build.sh —— 构建结果自检（build.sh 之后跑）
 # =============================================================================
 # 检查「编出来的东西是不是真的能用」：
-#   ① 10 个包都进了 install/
+#   ① 16 个包都进了 lite_ws/install/
 #   ② 关键库与可执行文件都在
 #   ③ 动态依赖没有 not found，且 pinocchio 解析到 4.0.0（兼容层生效）
 #   ④ 插件 XML 与消息/服务接口可用
@@ -16,7 +16,7 @@ set -uo pipefail
 
 WORKSPACE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 ROS_SETUP=/opt/ros/jazzy/setup.bash
-INSTALL="${WORKSPACE}/install"
+INSTALL="${WORKSPACE}/lite_ws/install"
 
 FAIL=0
 ok()   { printf '  ✓ %s\n' "$*"; }
@@ -37,7 +37,7 @@ echo "============================================================"
 
 if [[ ! -f "$INSTALL/setup.bash" ]]; then
   echo
-  echo "✗ 没有 install/setup.bash —— 先跑 ./tools/build.sh" >&2
+  echo "✗ 没有 lite_ws/install/setup.bash —— 先跑 ./tools/build.sh" >&2
   exit 1
 fi
 
@@ -51,9 +51,11 @@ if [[ -z "${ROS_LOG_DIR:-}" ]]; then
   trap 'rm -rf "$ROSDIR"' EXIT
 fi
 
-PKGS="lite_bridge lite_bringup lite_calibration lite_controller lite_description lite_driver lite_ik_node lite_move_controller move_msgs robstride_msgs"
+PKGS="lite_bridge lite_bringup lite_calibration lite_controller lite_description lite_driver \
+lite_frame_service lite_ik_node lite_mcp_server lite_move_controller lite_moveit2 \
+lite_realsense lite_vision_interfaces move_msgs robstride_msgs usb_cam"
 
-# 需要检查的库（相对 install/）
+# 需要检查的库（相对 lite_ws/install/）
 LIBS="
 lite_controller/lib/liblite_controller.so
 lite_driver/lib/liblite_driver.so
@@ -63,7 +65,7 @@ lite_move_controller/lib/libmove_controller_node_runtime.so
 lite_move_controller/lib/libgripper_node_runtime.so
 lite_move_controller/lib/libmove_shape_source_runtime.so
 "
-# 需要检查的可执行文件（相对 install/）
+# 需要检查的可执行文件（相对 lite_ws/install/）
 BINS="
 lite_ik_node/lib/lite_ik_node/lite_ik_node
 lite_driver/lib/lite_driver/robstride_discover
@@ -84,9 +86,9 @@ for p in $PKGS; do
   [[ -d "$INSTALL/$p" ]] || MISS="$MISS $p"
 done
 if [[ -z "$MISS" ]]; then
-  ok "10 个包全部在 install/ 下"
+  ok "16 个包全部在 lite_ws/install/ 下"
 else
-  bad "install/ 下缺少:$MISS（先跑 ./tools/build.sh）"
+  bad "lite_ws/install 下缺少:$MISS（先跑 ./tools/build.sh）"
 fi
 
 # ---------------------------------------------------------------------------

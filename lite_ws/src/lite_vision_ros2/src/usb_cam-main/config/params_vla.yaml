@@ -1,0 +1,41 @@
+# 采集侧参数：**VLA 数采**（三路 720p MJPEG 持续拉流，30 Hz）
+#
+# 用法（camera_selector 会把 video_device 换成实际设备）：
+#   ros2 launch lite_vision_ros2 camera_selector.launch.py \
+#     camera_params_file:=$(ros2 pkg prefix usb_cam)/share/usb_cam/config/params_vla.yaml
+#
+# 为什么是 raw_mjpeg + publish_raw: false：
+#   USB2.0 下 720p YUV 跑不动，必须让相机出 MJPG 且不在节点里解码——
+#   `raw_mjpeg` = MJPEG 直通，`publish_raw: false` = 只发 image_raw/compressed（JPEG 原样），
+#   带宽约 200 KB/帧 × 3 路 × 30 Hz ≈ 18 MB/s（≈144 Mbps），USB2.0 实测约 280 Mbps 可用。
+#   Agent 读图用 params_agent.yaml（10 Hz，≈48 Mbps）——两者只是**用途不同**，同一套代码。
+/**:
+    ros__parameters:
+      video_device: "/dev/video0"      # camera_selector 会按探测结果覆盖
+      framerate: 30.0                  # 数采要 30 Hz
+      io_method: "mmap"
+      frame_id: "camera"
+      pixel_format: "raw_mjpeg"
+      publish_raw: false
+      av_device_format: "YUV422P"
+      image_width: 1280
+      image_height: 720
+      camera_name: "vla_camera"
+      camera_info_url: "package://usb_cam/config/camera_info.yaml"
+      # 以下全部交给相机自身 ISP（-1 = 不改）：数采要的是稳定，不是"看着舒服"
+      brightness: -1
+      contrast: -1
+      saturation: -1
+      sharpness: -1
+      gain: -1
+      auto_white_balance: true
+      white_balance: 4000
+      autoexposure: true
+      exposure: 100
+      autofocus: false
+      focus: -1
+#
+# 过曝（2026-12-05 操作方反馈）可用的两个旋钮——**需要 usb_cam 的控制名修复（PR #9）才生效**：
+#   brightness: -8              # 保留自动曝光，整体压一档；真机实测过曝像素 0.45% → 0.07%
+#   backlight_compensation: 0   # 更狠：平均亮度 -45%，一般不需要（默认 -1 = 不动）
+# 默认值这里先不写死，等操作方定。

@@ -1,0 +1,23 @@
+# 一次性点云快照：默认由对齐深度 + 内参在节点内反投影（不依赖 pointcloud.enable 的持续推流）。
+float32 timeout_s 2.0
+float32 voxel_m 0.01       # 体素下采样边长（米）；<= 0 不下采样
+uint32 max_points 200000   # 采样后仍超限时按步长抽稀；0 = 不限制
+bool save_pcd true
+string save_path ""        # 目录或 .pcd 文件；空 = 节点参数 save_dir
+---
+bool ok
+string message
+uint32 points              # 实际返回/写盘的点数
+uint32 raw_points          # 下采样前的有效点数
+string frame_id
+float64 stamp_s
+string pcd_path            # 写出的 PCD（ASCII, xyz）
+float32 min_x
+float32 max_x
+float32 min_y
+float32 max_y
+float32 min_z
+float32 max_z
+float32 centroid_x
+float32 centroid_y
+float32 centroid_z

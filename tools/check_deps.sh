@@ -90,6 +90,18 @@ rosidl_default_generators
 rosidl_default_runtime
 ament_lint_auto
 ament_cmake_gtest
+moveit_configs_utils
+moveit_ros_move_group
+moveit_planners
+moveit_simple_controller_manager
+moveit_ros_visualization
+moveit_setup_assistant
+cv_bridge
+image_transport
+image_transport_plugins
+camera_info_manager
+tf2_geometry_msgs
+shape_msgs
 "
 MISSING=""
 COUNT=0
@@ -154,7 +166,7 @@ else
 fi
 LINKED=0
 for pkgdir in lite_move_controller lite_controller; do
-  lib="${WORKSPACE}/install/${pkgdir}/lib"
+  lib="${WORKSPACE}/lite_ws/install/${pkgdir}/lib"
   [[ -d "$lib" ]] || continue
   LINKED=1
   for comp in default parsers collision visualizers; do
@@ -167,9 +179,9 @@ for pkgdir in lite_move_controller lite_controller; do
   done
 done
 if (( LINKED )); then
-  ok "install/ 下的 SONAME 软链已建立"
+  ok "lite_ws/install 下的 SONAME 软链已建立"
 else
-  warn "还没构建（install/ 不存在），构建后再跑一次本脚本检查软链"
+  warn "还没构建（lite_ws/install 不存在），构建后再跑一次本脚本检查软链"
 fi
 
 # ---------------------------------------------------------------------------

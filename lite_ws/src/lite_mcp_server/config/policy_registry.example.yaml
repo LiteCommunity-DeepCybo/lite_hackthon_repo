@@ -1,0 +1,24 @@
+# ② 策略白名单：agent 只能拉起这里列出的 checkpoint（不能给任意路径）。
+# 用法：ros2 run lite_mcp_server motion_server --ros-args \
+#         -p policy_registry_file:=$HOME/.dsh-ros2/policies.yaml
+#
+# 每一项对应一个 openpi `serve_policy` 进程；`dir` 必须是已存在的本地目录。
+
+repo_root: /abs/path/to/openpi        # 子进程的 cwd（scripts/serve_policy.py 所在仓库）
+command: ["uv", "run", "scripts/serve_policy.py"]
+
+policies:
+  pi05_lite:
+    config: pi05_deepcybo_lite        # --policy.config
+    dir: /abs/path/to/checkpoints/pi05_lite   # --policy.dir（本地目录）
+    port: 8000                        # websocket 端口
+    host: 127.0.0.1                   # 只给本机；要让别的机器连用 0.0.0.0
+    prompt: "pick up the red block"   # 该 checkpoint 的默认子任务描述（agent 可覆盖）
+    # api_key_env: OPENPI_API_KEY     # 需要鉴权时：从该环境变量取 token
+    # extra_args: ["--default_prompt=pick up the red block"]
+
+  act_lite:
+    config: act_deepcybo_lite
+    dir: /abs/path/to/checkpoints/act_lite
+    port: 8001
+    prompt: ""

@@ -1,0 +1,103 @@
+# 可复用契约流水线：实现仓库这么用——
+#
+#   jobs:
+#     contract:
+#       uses: TeamLite-DeepCybo/policy_base_class/.github/workflows/contract.yml@main
+#       with:
+#         implementation-package: "lite_policy"
+#         contract-path: "tests"
+#         registry-check: "tests/test_registry_coverage.py"
+#
+# 或者把 jobs.contract 整段拷进已有 workflow（把 uses 换成 steps）。
+name: contract
+
+on:
+  workflow_call:
+    inputs:
+      python-version:
+        type: string
+        default: "3.12"
+      dcpolicy-repo:
+        type: string
+        default: "TeamLite-DeepCybo/policy_base_class"
+      dcpolicy-ref:
+        type: string
+        default: "main"
+      implementation-package:
+        description: "被测包名（pip install -e . 会安装的模块）"
+        type: string
+        required: true
+      contract-path:
+        description: "契约测试所在目录"
+        type: string
+        default: "tests"
+      registry-check:
+        description: "注册表覆盖元测试文件（留空则跳过）"
+        type: string
+        default: "tests/test_registry_coverage.py"
+      coverage-min:
+        type: number
+        default: 85
+    secrets:
+      HF_TOKEN:
+        required: false
+
+jobs:
+  contract:
+    name: contract (py${{ inputs.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Install the abstraction layer
+        run: |
+          python -m pip install --upgrade pip
+          pip install "git+https://github.com/${{ inputs.dcpolicy-repo }}@${{ inputs.dcpolicy-ref }}"
+          pip install pytest pytest-cov
+
+      - name: Install the implementation under test
+        run: |
+          pip install -e .
+          python -c "import ${{ inputs.implementation-package }}"
+
+      # ① 契约子集：实现必须通过的硬门（无硬件、无 GPU）
+      - name: Contract suite
+        run: pytest -m contract -q --maxfail=1
+
+      # ② 单元/集成用例：契约之外的实现细节
+      - name: Non-contract suite
+        run: pytest -m "not contract and not hardware and not slow" -q
+
+      # ③ 注册表覆盖：注册了但没有契约测试 → 红
+      - name: Registry coverage
+        if: inputs.registry-check != ''
+        run: pytest "${{ inputs.registry-check }}" -q --maxfail=1
+
+      # ④ 覆盖率门（只统计被测实现 + 契约测试）
+      - name: Coverage gate
+        run: |
+          pytest -m "contract or not contract" -q \
+            --cov="${{ inputs.implementation-package }}" \
+            --cov-report=term-missing \
+            --cov-fail-under=${{ inputs.coverage-min }}
+
+  hardware:
+    name: hardware smoke (self-hosted)
+    needs: contract
+    if: ${{ vars.CONTRACT_HARDWARE_ENABLED == 'true' }}
+    runs-on: [self-hosted, lite]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: |
+          pip install "git+https://github.com/${{ inputs.dcpolicy-repo }}@${{ inputs.dcpolicy-ref }}"
+          pip install -e . pytest
+      # 真机用例必须自己带安全前置（使能、限速、急停可用），并打 hardware 标记
+      - name: Hardware cases
+        run: pytest -m hardware -q --maxfail=1

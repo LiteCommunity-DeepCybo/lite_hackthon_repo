@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+
+# physbrain 预研跑分的合成数据与明细（可重新生成）
+bench/data/
+install/
+log/
+
+# 指南 PDF 交付版按线下（邮件附件）分发，不入库
+docs/pdf/

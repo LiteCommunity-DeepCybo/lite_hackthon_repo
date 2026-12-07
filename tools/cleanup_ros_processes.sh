@@ -7,7 +7,7 @@
 #   * Ctrl-Z 挂起的进程是 T 状态，收不到 SIGTERM —— 必须先 SIGCONT 再 SIGTERM；
 #   * 先终止 ros2 launch 父进程，它会带着子节点一起退出，再补刀残留叶子进程；
 #   * 被终止的 PID 会在 --timeout 秒后仍存活时升级为 SIGKILL；
-#   * 只处理本工作空间 install/ 下的进程，以及 ros2 launch lite_bringup /
+#   * 只处理本工作空间 lite_ws/install 下的进程，以及 ros2 launch lite_bringup /
 #     lite_move_controller 的父进程；不会碰其它工程的 ros2_control_node、rviz2。
 #
 # 用法：
@@ -39,7 +39,7 @@ usage() {
   --domain N        只看 ROS_DOMAIN_ID=N 的进程（读不到环境变量的进程会被跳过）
   --timeout S       SIGTERM 后等待多少秒再 SIGKILL（默认 8）
   --workspace DIR   指定工作空间根目录（默认脚本上一级）
-  --no-launch-seeds 只按 install/ 路径匹配，不按 `ros2 launch lite_*` 包名匹配
+  --no-launch-seeds 只按 lite_ws/install 路径匹配，不按 `ros2 launch lite_*` 包名匹配
   -h, --help        显示本帮助
 EOF
 }
@@ -115,7 +115,7 @@ for pid in "${PIDS[@]}"; do
   cmd=${CMD_OF[$pid]}
   [[ "$cmd" == *"cleanup_ros_processes.sh"* ]] && continue
   seed=0
-  [[ "$cmd" == *"$WORKSPACE/install/"* ]] && seed=1
+  [[ "$cmd" == *"$WORKSPACE/lite_ws/install/"* ]] && seed=1
   # 任意 lite_* 包的 launch 都算种子：lite_bringup / lite_move_controller /
   # lite_calibration …… 它们的子进程（ros2_control_node、robot_state_publisher）
   # 命令行里不带工作空间路径，只能靠父进程把它们带进范围。

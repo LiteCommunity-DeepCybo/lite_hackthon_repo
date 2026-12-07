@@ -1,0 +1,29 @@
+camera_view_wrist_left:
+  ros__parameters:
+    topic: "/deepcybo/lite/camera/wrist_left/image_raw/compressed"
+    window_name: "wrist_left"
+    rotate_clockwise_90: true
+    screen_x: 0
+    screen_y: 35
+    screen_width: 1440
+    screen_height: 2560
+
+camera_view_wrist_right:
+  ros__parameters:
+    topic: "/deepcybo/lite/camera/wrist_right/image_raw/compressed"
+    window_name: "wrist_right"
+    rotate_clockwise_90: true
+    screen_x: 4000
+    screen_y: 0
+    screen_width: 1440
+    screen_height: 2560
+
+camera_view_head:
+  ros__parameters:
+    topic: "/deepcybo/lite/camera/head/image_raw/compressed"
+    window_name: "head"
+    rotate_clockwise_90: false
+    screen_x: 1440
+    screen_y: 557
+    screen_width: 2560
+    screen_height: 1440

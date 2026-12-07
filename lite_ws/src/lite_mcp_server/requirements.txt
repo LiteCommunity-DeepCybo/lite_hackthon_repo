@@ -1,0 +1,10 @@
+# Pure-Python dependencies (not available through rosdep).
+# On Ubuntu 24.04's system Python, either use a venv or add:
+#   pip install --user --break-system-packages -r requirements.txt
+numpy>=1.24
+mcp>=1.8            # both mcp 1.x (FastMCP) and 2.x (MCPServer) are supported
+uvicorn>=0.30
+PyYAML>=6.0         # ② 策略白名单注册表（policy_registry_file）
+pillow>=10          # 相机工具的图像缩放/重编码（PIL）
+# Policy-layer abstraction (ActionSource / CommandSink / ControlLoop):
+#   pip install "git+https://github.com/TeamLite-DeepCybo/lite_abstract_policy_source@main"

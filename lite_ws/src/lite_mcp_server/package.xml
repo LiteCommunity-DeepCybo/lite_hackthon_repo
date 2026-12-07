@@ -1,0 +1,39 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>lite_mcp_server</name>
+  <version>0.2.0</version>
+  <description>
+    Lite MCP motion server: turns an agent's sparse commands into a 30 Hz target stream
+    for lite_move_controller (joint / pose passthrough, and MoveIt-planned global pose).
+  </description>
+  <maintainer email="lipeize@deepcybo.com">Steven P.LI</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>std_srvs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>move_msgs</exec_depend>
+  <exec_depend>moveit_msgs</exec_depend>
+  <!-- ③（全局位姿规划）的运行依赖：lite_moveit2 提供 SRDF/joint_limits/kinematics/ompl 配置
+       与 launch/move_group.launch.py；move_group 本身由 moveit_ros_move_group 提供。
+       缺它们时 ①② 仍可用，但 ③ 会如实报 planner_unavailable。 -->
+  <exec_depend>lite_moveit2</exec_depend>
+  <exec_depend>moveit_ros_move_group</exec_depend>
+  <exec_depend>shape_msgs</exec_depend>
+  <!-- 单帧视觉服务接口（lite_frame_service 提供 /lite_vision/frame/capture）。
+       缺失时相机工具不注册（节点会 WARN 说明原因），不影响其它功能。 -->
+  <exec_depend>lite_vision_interfaces</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+
+  <!-- 纯 Python 依赖（不在 rosdep 里，用 pip 安装）：
+       pip install "git+https://github.com/TeamLite-DeepCybo/lite_abstract_policy_source@main"
+       pip install mcp uvicorn[standard] -->
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

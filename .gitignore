@@ -1,8 +1,8 @@
-# 构建与运行产物（每台机器本地生成）
-build/
-install/
-log/
-roslog/
+# colcon 工作区产物（全部在 lite_ws/ 下）
+lite_ws/build/
+lite_ws/install/
+lite_ws/log/
+lite_ws/roslog/
 
 # 本机 DDS 组号（每台机器自己 ./tools/select_domain.sh 生成）
 tools/domain.env

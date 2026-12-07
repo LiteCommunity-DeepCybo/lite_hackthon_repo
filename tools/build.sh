@@ -19,6 +19,7 @@
 set -uo pipefail
 
 WORKSPACE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+WS="$WORKSPACE/lite_ws"   # colcon 工作区：src/ build/ install/ log/ 都在这里
 ROS_SETUP=/opt/ros/jazzy/setup.bash
 
 BUILD_TYPE="Release"
@@ -46,16 +47,18 @@ quiet_source() {
   set -u
 }
 
-cd "$WORKSPACE" || { echo "✗ 进不去 $WORKSPACE" >&2; exit 1; }
+[[ -d "$WS/src" ]] || { echo "✗ 找不到 $WS/src" >&2; exit 1; }
+cd "$WS" || { echo "✗ 进不去 $WS" >&2; exit 1; }
 
 # 与 README 一致：把系统目录放在最前，避免 conda / 自编译工具链抢同名命令
 export PATH="/usr/bin:/bin:$PATH"
 
 echo "============================================================"
 echo " 构建工作区"
-echo "   路径     : $WORKSPACE"
+echo "   仓库     : $WORKSPACE"
+echo "   工作区   : $WS"
 echo "   构建类型 : $BUILD_TYPE"
-[[ "$CLEAN" -eq 1 ]] && echo "   模式     : --clean（先删 build/ install/）"
+[[ "$CLEAN" -eq 1 ]] && echo "   模式     : --clean（先删 lite_ws/build、lite_ws/install）"
 echo "============================================================"
 
 # ---------------------------------------------------------------------------
@@ -67,9 +70,9 @@ command -v colcon >/dev/null 2>&1 || { echo "✗ 找不到 colcon —— 先跑 
 
 if [[ "$CLEAN" -eq 1 ]]; then
   echo
-  echo "== 清理 build/ install/ =="
-  [[ -d build   ]] && rm -rf build   && echo "   已删 build/"
-  [[ -d install ]] && rm -rf install && echo "   已删 install/"
+  echo "== 清理 lite_ws/build lite_ws/install =="
+  [[ -d "$WS/build"   ]] && rm -rf "$WS/build"   && echo "   已删 lite_ws/build/"
+  [[ -d "$WS/install" ]] && rm -rf "$WS/install" && echo "   已删 lite_ws/install/"
 fi
 
 # ---------------------------------------------------------------------------
@@ -89,7 +92,7 @@ if [[ "$RC" -ne 0 ]]; then
   echo "✗ 构建失败（退出码 $RC）。常见原因："
   echo "   · 依赖没装齐      → ./tools/check_deps.sh"
   echo "   · 残留的旧构建缓存 → ./tools/build.sh --clean"
-  echo "   · 多个工作空间叠加 → 确认新终端只 source 这一个 install/setup.bash"
+  echo "   · 多个工作空间叠加 → 确认新终端只 source 这一个 lite_ws/install/setup.bash"
   exit "$RC"
 fi
 
@@ -115,19 +118,19 @@ fi
 # ---------------------------------------------------------------------------
 echo
 echo "== 3/3 校验 install/setup.bash =="
-if [[ ! -f install/setup.bash ]]; then
-  echo "✗ 没生成 install/setup.bash" >&2
+if [[ ! -f "$WS/install/setup.bash" ]]; then
+  echo "✗ 没生成 lite_ws/install/setup.bash" >&2
   exit 1
 fi
 if (
   set +u
   # shellcheck disable=SC1091
-  source install/setup.bash >/dev/null 2>&1
+  source "$WS/install/setup.bash" >/dev/null 2>&1
   ros2 pkg prefix lite_move_controller >/dev/null 2>&1
 ); then
-  echo "   ✓ install/setup.bash 可用"
+  echo "   ✓ lite_ws/install/setup.bash 可用"
 else
-  echo "✗ install/setup.bash 载入后找不到 lite_move_controller" >&2
+  echo "✗ lite_ws/install/setup.bash 载入后找不到 lite_move_controller" >&2
   exit 1
 fi
 

@@ -1,0 +1,32 @@
+# lite_frame_server：一次性单帧视觉服务（配合 lite_vision_interfaces 的 CaptureFrame / DescribeCameras）
+#
+# 本服务是**纯消费者**：不打开 /dev/video*，只订阅采集侧已经发布的压缩话题并缓存最新一帧。
+#   好处 1：VLA 30 Hz 数采与 Agent 读图可以同时跑，谁都不用让出设备；
+#   好处 2：没有 STREAMON 冷启动（S100 上实测 ≈1.5 s），取一帧就是毫秒级；
+#   好处 3：头部 RealSense 与腕部 usb_cam 走完全相同的代码路径。
+#
+# 帧率不在这里配，它属于采集侧：
+#   ros2 launch lite_vision_ros2 camera_selector.launch.py camera_params_file:=params_agent.yaml  # 10 Hz（Agent 默认）
+#   ros2 launch lite_vision_ros2 camera_selector.launch.py camera_params_file:=params_vla.yaml    # 30 Hz（数采）
+lite_frame_server:
+  ros__parameters:
+    frame_service: /lite_vision/frame/capture
+    describe_service: /lite_vision/cameras
+
+    # 等一帧"更新"画面的上限（秒）；请求里的 timeout_s > 0 时覆盖此值
+    timeout_s: 2.0
+    # 缓存帧够新就直接返回，不必等下一帧。10 Hz 下 0.5 s 覆盖 5 帧，几乎不会真的等待；
+    # 30 Hz 时可以调到 0.1～0.2 s。
+    fresh_age_s: 0.5
+    # 超过这个年龄即判定该路"不可用"（DescribeCameras 报告用）
+    stale_after_s: 2.0
+    save_dir: ~/.cache/lite_vision/frame
+
+    # 三路相机 → 压缩话题。名字是规范名（别名 left -> wrist_left，right -> wrist_right）。
+    # 头部在减配版换成 USB2.0 webcam 时，只改这里的 topic，代码不动。
+    cameras: |
+      {
+        "head":        {"topic": "/deepcybo/lite/camera/head/image_raw/compressed"},
+        "wrist_left":  {"topic": "/deepcybo/lite/camera/wrist_left/image_raw/compressed"},
+        "wrist_right": {"topic": "/deepcybo/lite/camera/wrist_right/image_raw/compressed"}
+      }

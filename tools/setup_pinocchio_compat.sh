@@ -17,6 +17,7 @@
 set -euo pipefail
 
 WORKSPACE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+WS="$WORKSPACE/lite_ws"
 DEB_VERSION="4.0.0-2noble.20260604.104112"
 DEB_NAME="ros-jazzy-pinocchio_${DEB_VERSION}_amd64.deb"
 SNAPSHOT_URL="http://snapshots.ros.org/jazzy/2026-06-18/ubuntu/pool/main/r/ros-jazzy-pinocchio/${DEB_NAME}"
@@ -31,7 +32,7 @@ quiet_source() {
   set -u
 }
 quiet_source /opt/ros/jazzy/setup.bash
-quiet_source "${WORKSPACE}/install/setup.bash"
+quiet_source "${WS}/install/setup.bash"
 
 echo "工作空间: ${WORKSPACE}"
 
@@ -48,7 +49,7 @@ fi
 
 echo "== 建立 SONAME 软链 =="
 for pkg in lite_move_controller lite_controller; do
-  lib="${WORKSPACE}/install/${pkg}/lib"
+  lib="${WS}/install/${pkg}/lib"
   if [[ ! -d "${lib}" ]]; then
     echo "   跳过（未安装）: ${lib}"
     continue
@@ -64,8 +65,8 @@ done
 echo "== 校验 =="
 missing=0
 targets=(
-  "${WORKSPACE}/install/lite_move_controller/lib/lite_move_controller/move_controller_node"
-  "${WORKSPACE}/install/lite_controller/lib/liblite_controller.so"
+  "${WS}/install/lite_move_controller/lib/lite_move_controller/move_controller_node"
+  "${WS}/install/lite_controller/lib/liblite_controller.so"
 )
 for bin in "${targets[@]}"; do
   [[ -f "${bin}" ]] || continue
@@ -80,7 +81,7 @@ for bin in "${targets[@]}"; do
 done
 
 if [[ ${missing} -ne 0 ]]; then
-  echo "   ! 仍有缺失依赖，请确认已 source install/setup.bash 后重试"
+  echo "   ! 仍有缺失依赖，请确认已 source lite_ws/install/setup.bash 后重试"
   exit 1
 fi
 

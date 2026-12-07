@@ -43,20 +43,21 @@ ROS 与 rosdep 状态、归档是否完整、apt 索引新鲜度、pinocchio 兼
 
 `check_deps.sh` 紧接着做自检：OS/ROS 版本、26 个 ROS 包是否齐全、yaml-cpp / Eigen / curl /
 zlib / 编译链、pinocchio 兼容层（含构建后的 SONAME 软链）、Python 库、CAN 工具与接口。
-只有全部 ✓ 才退出 0，`!` 是可以忽略的提醒。构建完再跑一次，它会检查 `install/` 下的软链。
+只有全部 ✓ 才退出 0，`!` 是可以忽略的提醒。构建完再跑一次，它会检查 `lite_ws/install/` 下的软链。
 
-`build.sh` 做三件事：`colcon build --base-paths src`（PATH 前置 `/usr/bin:/bin`，避开 conda）、
-接着跑 `setup_pinocchio_compat.sh` 把 4.0.0 的 SONAME 软链进 `install/`、最后校验
-`install/setup.bash` 能否找到 `lite_move_controller`。`--clean` 先删 `build/`、`install/`
+`build.sh` 在 `lite_ws/` 里做三件事：`colcon build --base-paths src`（PATH 前置 `/usr/bin:/bin`，避开 conda）、
+接着跑 `setup_pinocchio_compat.sh` 把 4.0.0 的 SONAME 软链进 `lite_ws/install/`、最后校验
+`lite_ws/install/setup.bash` 能否找到 `lite_move_controller`。`--clean` 先删 `lite_ws/build/`、`lite_ws/install/`
 再全量构建，`--debug` 换 Debug 构建，其余参数原样透传给 colcon。
 
-`check_build.sh` 接着查：10 个包是否都进了 `install/`、关键库与可执行文件是否齐全、
+`check_build.sh` 接着查：16 个包是否都进了 `lite_ws/install/`、关键库与可执行文件是否齐全、
 `ldd` 有没有 not found、pinocchio 是否解析到 4.0.0（兼容层是否生效）、插件 XML 与
 `move_msgs` / `robstride_msgs` 接口、Python 包导入，以及两个 launch 的 `--show-args`。
 
-清单由 `./tools/gen_sha256sums.sh` 生成，覆盖 `README.md`、`version.json`、`src/`、
+清单由 `./tools/gen_sha256sums.sh` 生成，覆盖 `README.md`、`version.json`、`lite_ws/src/`、
 `third_party/`、`tools/`；改了这些内容后重跑一次即可，`./tools/gen_sha256sums.sh -c`
-只复核不改文件。`build/`、`install/`、`log/`、`roslog/` 与 `tools/domain.env` 不入清单。
+只复核不改文件。`lite_ws/build/`、`lite_ws/install/`、`lite_ws/log/`、`lite_ws/roslog/` 与
+`tools/domain.env` 不入清单。
 
 `dsh`（DeepSeek Harness）工作台是**可选**的，不参与本包构建，单独安装即可 ——
 见文末「附录：安装并打开 dsh」。
@@ -82,8 +83,8 @@ source tools/env.sh
 ```
 
 它一次配好四件事：工作区路径、`ROS_DOMAIN_ID`（读 `tools/domain.env`）、`ROS_HOME`（指向
-工作区下 `roslog/`，避开 `~/.ros` 权限问题）、并依次载入 `/opt/ros/jazzy` 与本工作区的
-`install/`；顺带把 conda 从 `PATH` 里摘掉。没选域又没设 `ROS_DOMAIN_ID` 时它会直接报错，
+`lite_ws/roslog/`，避开 `~/.ros` 权限问题）、并依次载入 `/opt/ros/jazzy` 与本工作区的
+`lite_ws/install/`；顺带把 conda 从 `PATH` 里摘掉。没选域又没设 `ROS_DOMAIN_ID` 时它会直接报错，
 而不是悄悄落到域 0。
 
 域号选好后，可通过 `ros2 interface show move_msgs/msg/MoveTargetArray` 查看接口，通过 `ros2 launch lite_move_controller move_controller.launch.py --show-args` 查看启动参数。模型、话题名称、调试用配置仍位于各自的 ROS 包中。
@@ -108,7 +109,7 @@ ros2 launch lite_move_controller move_controller.launch.py mode:=regular joint_m
 ros2 run lite_move_controller run_circle_square.py --enable-gripper --duration 45 --stats-file /tmp/lite-circle-square.csv
 ```
 
-上面用的是 16 关节（双臂 + 夹爪）。没装夹爪的机器则把三处一起换掉：`mode:=arms`、`joint_mode:=arms`、`--no-gripper` —— 否则驱动会去使能不存在的 id 18/28。实机接入方式、CAN 映射、标定与启动参数见 `src/lite_motor_controller/lite_bringup/README.md`。模拟硬件结果与实机跟踪记录应分别评估。
+上面用的是 16 关节（双臂 + 夹爪）。没装夹爪的机器则把三处一起换掉：`mode:=arms`、`joint_mode:=arms`、`--no-gripper` —— 否则驱动会去使能不存在的 id 18/28。实机接入方式、CAN 映射、标定与启动参数见 `lite_ws/src/lite_motor_controller/lite_bringup/README.md`。模拟硬件结果与实机跟踪记录应分别评估。
 
 ## 清理残留进程
 
@@ -123,7 +124,7 @@ ros2 run lite_move_controller run_circle_square.py --enable-gripper --duration 4
 ```
 
 脚本先 `SIGCONT` 再 `SIGTERM`（`T` 状态收不到 TERM），超时后升级 `SIGKILL`；
-只处理本工作空间 `install/` 下的进程和 `ros2 launch lite_*` 父进程，
+只处理本工作空间 `lite_ws/install/` 下的进程和 `ros2 launch lite_*` 父进程，
 不会碰其它工程的 `ros2_control_node` / `rviz2`。
 
 标定栈（`ros2 launch lite_calibration calibrate.launch.py`）同样在清理范围内 ——
@@ -168,12 +169,6 @@ CAN 通了也不代表电机在总线上，所以 `can_up.sh` 接着会跑 `robs
 #### 2.1 替换标定文件（机器人按现场工作人员演示状态摆放）
 
 手工替换标定文件（比如用这台机器之前备份的那份）后，不需要重新 `colcon build`：
-
-```bash
-./tools/sync_calibration.sh          # src → install，覆盖前先备份
-./tools/sync_calibration.sh --check  # 只比较不写；有差异时退出码 1
-```
-
 需要把电机**编码器归零**时：
 
 ```bash
@@ -186,7 +181,7 @@ CAN 通了也不代表电机在总线上，所以 `can_up.sh` 接着会跑 `robs
 `--zero-can0-ids` / `--zero-can1-ids` 覆盖）。
 
 **固定夹具流程**（摆回夹具 → 归零 → 写回备份标定）用 `--zero --sync`：它会先只读打印
-各电机 `mechPos` 作为「是否已在零位」的证据，归零成功后把已有标定文件写回 `install/`。
+各电机 `mechPos` 作为「是否已在零位」的证据，归零成功后把已有标定文件写回 `lite_ws/install/`。
 前提是当前姿态**就是这份备份标定所依据的零位**，否则整条臂的姿态会整体偏移。
 
 不走固定夹具时（随便一个姿态归零）用普通的 `--zero`：固件零点改变后
@@ -210,7 +205,7 @@ ros2 launch lite_calibration calibrate.launch.py
 ```bash
 source tools/env.sh
 ros2 run lite_calibration calibrate \
-    --output src/lite_motor_controller/lite_calibration/config/calibration.yaml --zero
+    --output lite_ws/src/lite_motor_controller/lite_calibration/config/calibration.yaml --zero
 ```
 
 几点说明：
@@ -221,8 +216,8 @@ ros2 run lite_calibration calibrate \
 | launch 为什么不使能 | 标定要用手扳动扫行程；使能后电机锁死，扳不动，标定会一直「等待采样」 |
 | 只标某个关节 | `--joints left_elbow_pitch,right_elbow_pitch` |
 | 标完检查 | `ros2 topic echo /joint_states --once`，与实物姿态对照 |
-| 输出路径 | 由 `--output` 指定；示例是 `src/lite_motor_controller/lite_calibration/config/calibration.yaml`（**相对当前目录**，所以要在工作区根执行） |
-| 不用重新编译 | 标定器写盘时会自动把结果同步到 `install/` 里驱动真正读取的那份，**重启 bringup 即生效** |
+| 输出路径 | 由 `--output` 指定；示例是 `lite_ws/src/lite_motor_controller/lite_calibration/config/calibration.yaml`（**相对当前目录**，所以要在仓库根执行） |
+| 不用重新编译 | 标定器写盘时会自动把结果同步到 `lite_ws/install/` 里驱动真正读取的那份，**重启 bringup 即生效** |
 
 标定完成后 **Ctrl-C 停掉终端 1**，再用新标定重新起栈（下一步）。
 
@@ -233,6 +228,7 @@ ros2 run lite_calibration calibrate \
 ### 3. 终端 1：底层（真机）
 
 ```bash
+source tools/env.sh
 ros2 launch lite_bringup lite_bringup.launch.py \
   use_fake_hardware:=false mode:=arms_grippers \
   can_interface_left:=can0 can_interface_right:=can1 \
@@ -257,6 +253,7 @@ ros2 service call /controller_manager/list_controllers \
 ### 4. 终端 2：Move
 
 ```bash
+source tools/env.sh
 ros2 launch lite_move_controller move_controller.launch.py \
   mode:=regular joint_mode:=arms_grippers task_target_format:=tf2
 ```
@@ -280,6 +277,7 @@ ros2 run lite_move_controller run_circle_square.py \
 没问题再跑正式的 45 秒：
 
 ```bash
+source tools/env.sh
 ros2 run lite_move_controller run_circle_square.py \
   --enable-gripper --duration 45 --speed 0.08 \
   --stats-file /tmp/lite-circle-square.csv

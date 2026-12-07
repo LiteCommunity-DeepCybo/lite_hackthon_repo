@@ -5,7 +5,7 @@ Ubuntu 24.04 x86-64 + ROS 2 Jazzy。
 
 ## 这是什么
 
-- **可构建的交付快照**：`src/` 下 10 个 ROS 2 包原样保留（含预编译库与网格），
+- **可构建的交付快照**：`lite_ws/src/` 下 10 个 ROS 2 包原样保留（含预编译库与网格），
   `tools/` 下是安装/自检/构建/清理脚本。
 - 每个版本是**一条提交的展平快照**：不含开发历史、不含 submodule。
 - **随包携带 `third_party/pinocchio-4.0.0`**：预编译库链接的是 `libpinocchio_*.so.4.0.0`，
@@ -49,7 +49,7 @@ sha256sum -c SHA256SUMS --quiet         # 全量复核（938 项）
 ```
 
 清单覆盖 `README.md`、`version.json`、`DELIVERY.md`、`delivery.json`、`DEPENDENCIES.md`、
-`src/`、`third_party/`、`tools/`；不覆盖 `build/`、`install/`、`log/`、`roslog/`、
+`lite_ws/src/`、`third_party/`、`tools/`；不覆盖 `lite_ws/build/`、`lite_ws/install/`、`lite_ws/log/`、`lite_ws/roslog/`、
 `tools/domain.env`（每台机器本地生成）。
 
 每次 push / PR 由 `.github/workflows/verify.yml` 自动跑两件事：`sha256sum -c SHA256SUMS`，

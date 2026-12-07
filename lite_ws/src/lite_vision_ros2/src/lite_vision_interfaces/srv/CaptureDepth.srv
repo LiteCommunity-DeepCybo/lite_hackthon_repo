@@ -1,0 +1,20 @@
+# 一次性深度快照。收到请求才临时订阅一帧，取完立即销毁订阅（不持续推流）。
+float32 timeout_s 2.0      # 等首帧上限（秒）；<= 0 用节点参数 timeout_s
+bool save_png true         # 存 16 位原始深度 PNG（可做后处理/存档）
+bool save_preview true     # 存彩色化预览 PNG（给 agent/人看）
+string save_path ""        # 目录或 .png 文件；空 = 节点参数 save_dir
+---
+bool ok
+string message             # 失败时是可行动的原因；成功时是简短摘要
+uint32 width
+uint32 height
+string encoding            # 例如 16UC1
+string frame_id
+float64 stamp_s
+float32 min_m              # 有效像素的最小深度（米）
+float32 max_m
+float32 mean_m
+float32 median_m
+float32 valid_ratio        # 落在 [min_range_m, max_range_m] 内的像素占比
+string png_path            # 原始 16 位深度 PNG（未请求则为空）
+string preview_path        # 彩色化预览 PNG（未请求则为空）

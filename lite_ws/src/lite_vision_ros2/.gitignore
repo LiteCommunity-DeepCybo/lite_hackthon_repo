@@ -1,0 +1,23 @@
+# ROS/colcon build outputs
+build/
+install/
+log/
+
+# Python caches
+__pycache__/
+*.py[cod]
+
+# Local editor settings
+.vscode/
+
+# Local test/cache outputs
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Documentation build outputs
+site/
+docs/xml/
+
+# 新增包（lite_realsense）的测试缓存
+.pytest_cache/

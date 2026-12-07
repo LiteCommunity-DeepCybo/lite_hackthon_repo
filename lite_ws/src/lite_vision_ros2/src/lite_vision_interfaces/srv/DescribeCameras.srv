@@ -1,0 +1,12 @@
+# 哪几路单帧相机可用（不抓图，供上游的能力清单/排障用）。
+---
+bool ok
+string message
+# JSON 数组（按配置顺序）：
+#   [{"name":"head","topic":"/deepcybo/lite/camera/head/image_raw/compressed",
+#     "available":true,"publishers":1,"fps":9.9,"age_s":0.05,
+#     "width":1280,"height":720,"frames":812,"uptime_s":81.2,"detail":""}, ...]
+# frames/uptime_s 是收到的帧数与订阅时长：两者比值即该路长期平均帧率（fps 是最近 0.5 s 的读数）。
+# available=false 时 detail 说明是"没有发布者"还是"有发布者但停流"。
+# 用 JSON 而不是并行数组，避免 ragged 数组；解析方按 dict(name) 使用。
+string cameras_json

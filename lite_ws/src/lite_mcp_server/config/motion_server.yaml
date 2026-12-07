@@ -1,0 +1,71 @@
+# motion_server 的默认参数（ros2 launch lite_mcp_server motion_server.launch.py）
+motion_server:
+  ros__parameters:
+    # --- 契约与下游话题 ---------------------------------------------------
+    pose_frame: world_root
+    joint_states_topic: /joint_states
+    moveit_status_topic: /lite_move_controller/status
+    task_target_topic: /lite_move_controller/task_target
+    joint_target_topic: /lite_move_controller/joint_target
+    joint_mode: arms_grippers      # 16 关节（臂+夹爪）；arms 模式暂不支持
+    timeout_ms: 60.0               # 必须 < 运控 target_timeout_ms(200)
+    rate_hz: 30.0
+    status_rate_hz: 2.0
+    # --- 限速与轨迹 -------------------------------------------------------
+    linear_m_s: 0.05
+    angular_rad_s: 0.5
+    joint_rad_s: 0.5
+    gripper_m_s: 0.02
+    max_duration_s: 30.0
+    plan_timeout_s: 10.0
+    pose_lead_m: 0.15
+    pose_lead_rad: 0.60
+    # --- 规划（③）：独立进程的 move_group --------------------------------
+    enable_moveit_planner: true
+    move_action: /move_action
+    plan_group_left: left_arm
+    plan_group_right: right_arm
+    planning_time_s: 3.0
+    planning_attempts: 3
+    velocity_scaling: 0.2
+    # 方案 B：由节点自己拉起 move_group（planner:=moveit 时保持 false，避免两份）
+    planner_autostart: false
+    planner_launch_package: lite_moveit2
+    planner_launch_file: move_group.launch.py
+    planner_launch_args: []
+    planner_start_timeout_s: 60.0
+    planner_restart_max: 3
+    planner_log_dir: ""
+    planner_namespace: ""          # 非空（如 planner）时把规划栈拉进 /planner 隔离；动作服务随之变 /planner/move_action
+    planner_allow_duplicate_rsp: false   # demo 家族会多起一个 robot_state_publisher，默认拒绝
+    tip_frame_left: left_gripper_tip_middle_link
+    tip_frame_right: right_gripper_tip_middle_link
+    # --- 夹爪（限速斜坡 + 接触守护；issue #4：不能再一帧到位）-----------------
+    gripper_command_topic: /gripper/command   # 运控层既有入口（归一化 0..1）
+    gripper_travel_m: 0.047                   # 单指行程（URDF prismatic 上限）
+    gripper_max_speed_m_s: 0.005              # 张开上限：全行程约 9.4 s（真机标定，issue #26）
+    gripper_close_speed_m_s: 0.003            # 闭合更慢，给接触判据留时间
+    gripper_max_accel_m_s2: 0.10              # 起停加速度上限
+    gripper_contact_lag_m: 0.004              # 指令领先实测多少算被挡（4 mm，真机跟踪滞后约 2 mm）
+    gripper_startup_grace_ticks: 30            # 新指令后前 N 拍不判接触/力矩（实机起步延迟）
+    gripper_stall_ticks: 8                    # 连续几拍超过滞后阈值算接触（配 4 mm 用 8 拍）
+    gripper_effort_cap: 0.6                   # 仅硬兜底：effort 是电机转矩，经齿轮齿条传动含额外阻力，不能当夹持力用（issue #28）
+    gripper_held_min_m: 0.004                 # 接触开度超过它才算“夹到物体”；空载终点实测 ~1 mm，4 mm 足够，可按臂标定
+    gripper_preload_m: 0.0006                 # 接触后保留的预载
+    gripper_feedback_max_age_s: 0.25           # 反馈超龄就冻结斜坡
+    # --- 相机（lite_vision 的单帧服务；不做持续推流）--------------------------
+    camera_enabled: true
+    frame_service: /lite_vision/frame/capture   # lite_frame_service 的单帧服务
+    describe_service: /lite_vision/cameras      # 哪几路可用（capabilities().cameras 用）
+    camera_wait_s: 2.0             # 单帧请求上限；超时即失败（没有缓存帧可退回）
+    camera_save_dir: ""            # save_path 只能落在这个目录；空 = 系统临时目录
+    # --- MCP --------------------------------------------------------------
+    mcp_enabled: true
+    mcp_transport: http            # http | stdio（stdio 仅本机调试）
+    mcp_host: 127.0.0.1
+    mcp_port: 8765
+    mcp_auth_tokens: [""]          # 空 = 只允许 loopback；跨机请在 launch 里覆盖或设 MCP_AUTH_TOKEN
+    # --- ROS 侧附加接口 ---------------------------------------------------
+    mcp_status_topic: /lite_mcp/status
+    enable_service: /lite_mcp/enable
+    stop_service: /lite_mcp/stop

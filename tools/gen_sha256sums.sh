@@ -4,12 +4,12 @@
 # =============================================================================
 # 覆盖范围（交付包里应该存在的全部内容）：
 #   README.md  version.json  DELIVERY.md  delivery.json  DEPENDENCIES.md  LICENSE
-#   src/**  third_party/**  tools/**
+#   lite_ws/src/**  third_party/**  tools/**
 #
 # 不覆盖（本机产物 / 每台机器不同）：
 #   build/  install/  log/  roslog/          —— colcon 与运行期产物
 #   tools/domain.env                        —— 本机选的 DDS 组号，换机器就变
-#   __pycache__/  *.pyc                     —— 解释器缓存
+#   __pycache__/  *.pyc  嵌套 .git/        —— 解释器缓存 / 子仓库元数据
 #
 # 用法：
 #   ./tools/gen_sha256sums.sh          # 原地重写 SHA256SUMS
@@ -31,9 +31,10 @@ trap 'rm -f "$tmp"' EXIT
 
 {
   printf '%s\n' README.md version.json DELIVERY.md delivery.json DEPENDENCIES.md LICENSE
-  find src third_party tools -type f \
+  find lite_ws/src third_party tools -type f \
     ! -path 'tools/domain.env' \
     ! -path '*/__pycache__/*' \
+    ! -path '*/.git/*' \
     ! -name '*.pyc'
 } > "$tmp"
 

@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dcpolicy"
+version = "0.1.0"
+description = "DeepCybo Prime Lite 策略层抽象：模型输出与遥操输出共用一个动作契约"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Proprietary" }
+dependencies = ["numpy>=1.24", "PyYAML>=6.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4"]
+
+[tool.setuptools.packages.find]
+include = ["dcpolicy*", "integrations*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q --strict-markers"
+markers = [
+  "contract: 抽象层契约断言，实现必须通过（无硬件、无 GPU）",
+  "hardware: 需要真机/相机/CAN",
+  "slow: 性能或长跑用例",
+]

@@ -117,7 +117,7 @@ if [ "$scan" -eq 1 ]; then
   if ! command -v ros2 >/dev/null 2>&1; then
     quiet_source /opt/ros/jazzy/setup.bash
   fi
-  quiet_source "$WS/install/setup.bash"
+  quiet_source "$WS/lite_ws/install/setup.bash"
 
   if ! ros2 pkg prefix lite_driver >/dev/null 2>&1; then
     echo "  ! 找不到 lite_driver（先 ./tools/build.sh），跳过扫描"

@@ -1,0 +1,86 @@
+name: tests
+
+# 目的：main 上的"必须通过"检查。任何 PR 都要过这个 job 才能合并。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the abstract policy layer (private, pinned tag)
+        id: dep
+        env:
+          DEPLOY_KEY: ${{ secrets.ABSTRACT_POLICY_DEPLOY_KEY }}
+          TOKEN: ${{ secrets.ABSTRACT_POLICY_TOKEN }}
+          PIN: v0.1.0
+          REPO: TeamLite-DeepCybo/lite_abstract_policy_source
+        run: |
+          set -euo pipefail
+          # 钉 tag 而不是 @main：抽象层的破坏性改动不该随机把下游 PR 变红，
+          # 升级要走"改这个 PIN -> 提 PR -> 跑一遍"的显式动作。
+          if [ -n "${DEPLOY_KEY:-}" ]; then
+            echo "auth: read-only deploy key"
+            install -d -m 700 "$HOME/.ssh"
+            printf '%s\n' "$DEPLOY_KEY" > "$HOME/.ssh/policy_deploy"
+            chmod 600 "$HOME/.ssh/policy_deploy"
+            # 用 GitHub 公布的主机公钥，避免 ssh-keyscan 的信任首次使用
+            curl -fsSL https://api.github.com/meta -o /tmp/gh-meta.json
+            jq -r '.ssh_keys[] | "github.com " + .' /tmp/gh-meta.json >> "$HOME/.ssh/known_hosts"
+            git config --global core.sshCommand \
+              "ssh -i $HOME/.ssh/policy_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+            URL="git+ssh://git@github.com/${REPO}@${PIN}"
+          elif [ -n "${TOKEN:-}" ]; then
+            echo "auth: fine-grained token"
+            # insteadOf 而不是把 token 拼进 URL：token 不会出现在进程参数里
+            git config --global url."https://x-access-token:${TOKEN}@github.com/".insteadOf "https://github.com/"
+            URL="git+https://github.com/${REPO}@${PIN}"
+          else
+            echo "::warning::未配置 ABSTRACT_POLICY_DEPLOY_KEY 或 ABSTRACT_POLICY_TOKEN：本 job 只跑与抽象层无关的守卫（docs/描述/编译），完整测试待配置凭据后自动生效"
+            echo "full=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python -m pip install --upgrade pip
+          python -m pip install "${URL}"
+          echo "full=true" >> "$GITHUB_OUTPUT"
+
+      - name: Install runtime/test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy pytest PyYAML "mcp>=1.8" uvicorn "pillow>=10"
+
+      - name: Full test suite
+        if: steps.dep.outputs.full == 'true'
+        run: python -m pytest
+
+      - name: Guards (no abstract layer required)
+        if: steps.dep.outputs.full != 'true'
+        run: |
+          python -m compileall -q service_as_policy call_policy_tools physbrain_mcp bench examples
+          # --noconftest：tests/conftest.py 会 import dcpolicy，退化路径里没有它
+          python -m pytest --noconftest tests/test_docs.py tests/test_tool_descriptions.py
+          # physbrain 的用例本身不依赖抽象层，退化路径里也该跑起来
+          python -m pytest --noconftest \
+            tests/test_physbrain_tools.py \
+            tests/test_physbrain_descriptions.py \
+            tests/test_physbrain_http_auth.py \
+            tests/test_physbrain_extra_tools.py \
+            tests/test_physbrain_bench_rules.py

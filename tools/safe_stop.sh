@@ -79,10 +79,10 @@ quiet_source() {
   set -u
 }
 quiet_source /opt/ros/jazzy/setup.bash
-if [[ -f "${WORKSPACE}/install/setup.bash" ]]; then
-  quiet_source "${WORKSPACE}/install/setup.bash"
+if [[ -f "${WORKSPACE}/lite_ws/install/setup.bash" ]]; then
+  quiet_source "${WORKSPACE}/lite_ws/install/setup.bash"
 else
-  echo "找不到 ${WORKSPACE}/install/setup.bash" >&2
+  echo "找不到 ${WORKSPACE}/lite_ws/install/setup.bash" >&2
   exit 1
 fi
 
@@ -121,7 +121,7 @@ build_tree() {
 # /opt/ros/jazzy/...，不含工作空间路径，只能靠父 launch 把它们带进范围）
 mine_pids() {
   local seeds
-  seeds=$({ pids_matching "ros2 launch lite_"; pids_matching "${WORKSPACE}/install/"; } | sort -u)
+  seeds=$({ pids_matching "ros2 launch lite_"; pids_matching "${WORKSPACE}/lite_ws/install/"; } | sort -u)
   [[ -z "$seeds" ]] && return 0
   build_tree
   local -a queue=()
