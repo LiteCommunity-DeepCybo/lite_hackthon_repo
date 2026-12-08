@@ -67,15 +67,8 @@ ros2 run lite_move_controller run_circle_square.py --enable-gripper --duration 4
 ## 清理残留进程
 
 反复调试后终端里容易留下好几套 bringup / move_controller，尤其是被 Ctrl-Z 挂起的
-（`T` 状态，不再响应但仍在图里注册）。重复的发布者会让 Move 直接进 FAULT
-（`发现重复的运动命令/状态/机器人描述发布者`）。用脚本查询和清理：
 
 ```bash
-# 默认范围：本工作空间的栈
-./tools/cleanup_ros_processes.sh                 # 只查询，打印进程表和角色
-./tools/cleanup_ros_processes.sh --kill -y       # 清理全部
-./tools/cleanup_ros_processes.sh --keep-newest   # 每类只保留最新一套，其余清理
-
 # 全机范围：连别的终端/遗留栈/rviz/gazebo 一起清
 ./tools/cleanup_ros_processes.sh --all           # 只查询
 ./tools/cleanup_ros_processes.sh --all --kill -y # 清理，并顺带停 ros2 daemon、清 /dev/shm 残留
@@ -222,6 +215,18 @@ MIT 指令 —— 表现为"进程都停了，手臂还带电、甚至持续抖�
 ./tools/safe_stop.sh --keep-running   # 只降安全档，不关进程（还要继续用）
 ./tools/safe_stop.sh --disable-motors # 额外让电机彻底失能（臂会立刻下沉，需有人扶）
 ```
+
+### 7. 回归验证：目标中断后保持点是否被改成实测
+
+```bash
+./tools/verify_hold_target.py         # 只看计划，不发指令
+./tools/verify_hold_target.py --yes   # 右肘 ±0.05 rad 点动两轮，每轮 stopping 后采样
+```
+
+脚本通过 `/lite_move_controller/joint_target` 下发关节目标、中断、再采样
+`/joint_states` 与 `/lite_bridge/motion_command`，判定**多次 stop 之间被观察关节的
+下发目标是否保持不变**。PASS 说明修复生效；FAIL 说明仍在“stop 一次爬一格”。
+采样落在 `/tmp/hold_target_check.csv`。
 
 脚本的动作顺序：`disable` 停轨迹 → 调 `/lite_bridge/standby` 解除源锁定并降到本组安全档
 （MIT 组 = HOLD 纯阻尼，CSP 组 = CSP_MONITOR）→ 等 1 秒让安全档帧落到电机 → 按
