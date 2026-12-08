@@ -222,9 +222,6 @@ ros2 run lite_move_controller run_circle_square.py \
 | 服务 | `/lite_move_controller/get_status` | `move_msgs/srv/GetMoveStatus` | 查询状态详情 |
 | 服务 | `/lite_move_controller/ik_query` | `move_msgs/srv/QueryIk` | 单点位姿可达性预查（不动机器人） |
 
-> `MoveTarget.gripper` 字段已废弃：关节目标与位姿目标都不再读它，夹爪统一走
-> `/gripper/command` 或 `/gripper/set_opening`。
-
 ### 4. 安全
 
 - 急停放手边，首次运行保证工作空间内无人、无障碍；
