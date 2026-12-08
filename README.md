@@ -55,7 +55,8 @@ ros2 launch lite_bringup lite_bringup.launch.py use_fake_hardware:=true start_rv
 
 ```bash
 source tools/env.sh
-ros2 launch lite_move_controller move_controller.launch.py mode:=regular joint_mode:=arms_grippers task_target_format:=tf2
+ros2 launch lite_move_controller move_controller.launch.py \
+  mode:=regular joint_mode:=arms_grippers
 ```
 
 等待 `/lite_move_controller/status` 报告 STANDBY 且桥已授权，在第三个终端运行示例。默认轨迹左侧直径 12 cm，右侧是边长 8 cm 的圆角方形。示例使用公开服务进行 IK 预检、预摆位、使能和停用。
@@ -101,7 +102,7 @@ sudo tools/can_up.sh apply      # 真正拉起（需要 root），拉起后自�
 
 
 
-### 2. 标定
+### 2. 标定（下述两种方式二选一）
 
 #### 2.1 替换标定文件（机器人按现场工作人员演示状态摆放）
 
@@ -135,7 +136,9 @@ ros2 run lite_calibration calibrate \
 ```
 
 
-### 3. 终端 1：底层（真机）
+### 3. 真机操作 
+
+#### 终端 1：底层
 
 ```bash
 source tools/env.sh
@@ -160,12 +163,12 @@ ros2 service call /controller_manager/list_controllers \
 
 期望：`zero_torque_controller` 为 `active`，另外两个为 `inactive`。
 
-### 4. 终端 2：Move
+#### 终端 2：Move
 
 ```bash
 source tools/env.sh
 ros2 launch lite_move_controller move_controller.launch.py \
-  mode:=regular joint_mode:=arms_grippers task_target_format:=tf2
+  mode:=regular joint_mode:=arms_grippers
 ```
 
 **先等控制器就绪再起 Move。** `zero_torque` 先激活，`hold` / `tracking` 由另一个
@@ -175,7 +178,7 @@ spawner 以 `--inactive` 异步加载，实测晚 1~3 秒；这之前起 Move �
 
 等到日志出现 `启动自检通过：…数据源 'lite_move_controller' 已授权` 和 `lite_move_controller 已启动`。**起得太早也会 fail-fast 退出**（`exit 1`，桥还没授权），之后示例就会报 `/lite_move_controller/get_status 不可用`。
 
-### 5. 终端 3：确认就绪，先短跑再正式跑
+#### 终端 3：确认就绪，先短跑再正式跑
 
 ```bash
 source tools/env.sh
@@ -202,7 +205,27 @@ ros2 run lite_move_controller run_circle_square.py \
 > 也可以用包装脚本，它按环境变量给默认值：`DURATION=200`、`SPEED=0.01`、`PREPOSE=30`、`PLANE=vertical`、`DIST_SYM=0.20`。
 > 例如 `DURATION=45 ros2 run lite_move_controller run_circle_square.sh`。
 
-### 6. 安全
+
+#### 主要接口
+
+| 方向 | 接口 | 类型 | 说明 |
+|---|---|---|---|
+| 输入 | `/lite_move_controller/task_target` | `move_msgs/msg/MoveTargetArray` | 末端位姿目标（`TARGET_POSE`） |
+| 输入 | `/lite_move_controller/joint_target` | `move_msgs/msg/MoveTargetArray` | 关节目标 / IK 结果（`TARGET_JOINTS`，每臂 7 维） |
+| 输入 | `/gripper/command` | `sensor_msgs/msg/JointState` | 夹爪开合，归一化 `0..1`；话题名由 `gripper_command_topic` 决定，默认 `/lite_move_controller/gripper_command` |
+| 服务 | `/gripper/set_opening` | `move_msgs/srv/SetGripperOpening` | 按每指位移（米）设置夹爪开合 |
+| 状态输入 | `/joint_states` | `sensor_msgs/msg/JointState` | 关节实测位置 |
+| 输出 | `/lite_bridge/motion_command` | `robstride_msgs/msg/MotionCommand` | 下发给桥的 MIT/CSP 命令 |
+| 状态输出 | `/lite_move_controller/status` | `move_msgs/msg/MoveStatus` | 状态机（`IDLE/STANDBY/RUNNING/DWELL/FAULT`…） |
+| 服务 | `/lite_move_controller/enable` | `std_srvs/srv/Trigger` | 使能（进入可跟踪状态） |
+| 服务 | `/lite_move_controller/disable` | `std_srvs/srv/Trigger` | 停止运动并回到保持 |
+| 服务 | `/lite_move_controller/get_status` | `move_msgs/srv/GetMoveStatus` | 查询状态详情 |
+| 服务 | `/lite_move_controller/ik_query` | `move_msgs/srv/QueryIk` | 单点位姿可达性预查（不动机器人） |
+
+> `MoveTarget.gripper` 字段已废弃：关节目标与位姿目标都不再读它，夹爪统一走
+> `/gripper/command` 或 `/gripper/set_opening`。
+
+### 4. 安全
 
 - 急停放手边，首次运行保证工作空间内无人、无障碍；
 - `enable_on_activate` 默认 `true`：硬件 activate 的瞬间电机就上劲，别把手放在关节活动范围内；
@@ -229,7 +252,7 @@ MIT 指令 —— 表现为"进程都停了，手臂还带电、甚至持续抖�
 `dsh` 是配套的 Web 工作台，**不参与本包的构建与运行**，装不装都不影响机器人。它没有并进
 `install_deps.sh`：dsh 装的是 Node 工具链，失败了不该让「依赖安装」整体报错。
 
-### 1. 安装
+### 安装
 
 ```bash
 chmod +x tools/install-dsh.sh
@@ -241,7 +264,7 @@ chmod +x tools/install-dsh.sh
 `npm install -g @deepseek-ai/dsh` → 验证 `dsh --version` 和 `--help`。想顺带做一次 Web
 冒烟测试，加 `--verify-web`。
 
-### 2. 打开
+### 打开
 
 ```bash
 dsh web
@@ -249,7 +272,7 @@ dsh web
 
 默认监听 `127.0.0.1:3080` 并自动打开浏览器；不想自动打开用 `dsh web --no-open`。
 
-### 3. 首次添加 API Key
+### 首次添加 API Key
 
 第一次打开会要求填 Key，**联系现场工作人员获取**。填在界面的 Models 页即可，也可以：
 

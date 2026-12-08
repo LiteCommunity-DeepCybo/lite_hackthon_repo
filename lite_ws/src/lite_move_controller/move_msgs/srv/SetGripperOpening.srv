@@ -1,0 +1,7 @@
+# One arm ("left" or "right"). Single-finger opening in metres.
+string arm
+float64 opening_m
+---
+# True means the controller accepted the setpoint. Check feedback for arrival.
+bool accepted
+string message

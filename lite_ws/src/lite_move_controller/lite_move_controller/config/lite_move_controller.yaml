@@ -19,7 +19,6 @@ lite_move_controller:
     gripper_position: 0.0
     gripper_kp: 20.0
     gripper_kd: 3.0
-    gripper_torque_limit: 0.25
     gripper_command_topic: /lite_move_controller/gripper_command
     urdf_path: ''
     kinematics_yaml: ''
@@ -32,13 +31,16 @@ lite_move_controller:
     ik_rate_hz: 25.0
     dwell_rate_hz: 20.0
     tier_target_timeout_ms: 60.0
-    tier_bridge_timeout_ms: 120.0
+    tier_bridge_timeout_ms: 200.0
     command_timeout_ms: 250.0
     target_timeout_ms: 200.0
-    state_timeout_ms: 100.0
+    state_timeout_ms: 200.0
+    bridge_status_timeout_ms: 200.0
+    bridge_status_degrade_window_ms: 10000.0
     ramp_duration_sec: 0.5
     max_joint_step_rad: 0.05
     max_command_lead_rad: 0.2
+    hold_resync_deviation_rad: 0.15
     segment_max_ms: 120.0
     pose_lpf_hz: 15.0
     velocity_lpf_hz: 25.0

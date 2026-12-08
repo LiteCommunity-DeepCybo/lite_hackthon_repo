@@ -41,10 +41,12 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/MoveTargetArray.msg"
   # --- 运控层 → 上游：状态与残差反馈 ---
   "msg/MoveStatus.msg"
+  "msg/GripperMotorTorque.msg"
   "msg/EeResidual.msg"
   "msg/InteractionEvent.msg"
   # --- 查询 ---
   "srv/GetMoveStatus.srv"
+  "srv/SetGripperOpening.srv"
   "srv/QueryIk.srv"
   DEPENDENCIES std_msgs geometry_msgs
 )
