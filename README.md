@@ -13,7 +13,7 @@ noble 有二进制包）。如果还没装，第一条命令加 `--install-ros` 
 ```bash
 cd <工作区>
 ./tools/install_deps.sh --preflight     # 只读预检：先看缺什么、要下多大，不改系统
-./tools/install_deps.sh --install-ros   # 确认后再装；新机器还没有 ROS 2 Jazzy 时它会先装
+./tools/install_deps.sh --install-ros   # 确认后再装；缺 ROS 2 Jazzy 时先装 ROS，缺 rosdep 数据库时也会初始化
 ./tools/check_deps.sh
 ./tools/build.sh
 ./tools/check_build.sh

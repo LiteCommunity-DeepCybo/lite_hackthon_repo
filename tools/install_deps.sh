@@ -19,7 +19,7 @@
 #
 # 用法：
 #   ./tools/install_deps.sh                  # 正常安装
-#   ./tools/install_deps.sh --install-ros    # 机器上还没有 ROS 2 Jazzy 时，先装它再装依赖
+#   ./tools/install_deps.sh --install-ros    # 缺 ROS 时先装 ROS；缺 rosdep 数据库时也会初始化
 #   ./tools/install_deps.sh --preflight      # 只读预检：报告缺什么、要下多大，不改系统
 #   ./tools/install_deps.sh --dry-run        # 只打印将执行的动作，不改系统
 #   ./tools/install_deps.sh --skip-checksum  # 跳过第 1 步（改动过归档文件时用）
@@ -194,7 +194,15 @@ preflight() {
   else
     info "ROS     : 未安装 —— 将先装 ros-jazzy-desktop + ros-dev-tools（约 1.5 GB）"
   fi
-  command -v rosdep >/dev/null 2>&1 && info "rosdep  : 可用" || info "rosdep  : 不可用（随 ROS 一起装）"
+  if command -v rosdep >/dev/null 2>&1; then
+    if rosdep_ready; then
+      info "rosdep  : 可用（数据库已初始化）"
+    else
+      info "rosdep  : 可用，但数据库未初始化 —— 会先跑 sudo rosdep init && rosdep update"
+    fi
+  else
+    info "rosdep  : 不可用（随 ROS 一起装）"
+  fi
   if [[ "$(id -u)" -eq 0 ]]; then
     info "权限    : root"
   elif sudo -n true 2>/dev/null; then
@@ -309,6 +317,50 @@ preflight() {
 }
 
 # ---------------------------------------------------------------------------
+# rosdep 数据库：未初始化时就地补上（--install-ros）或给出明确指引
+# ---------------------------------------------------------------------------
+rosdep_ready() {
+  # rosdep 的缓存目录是 <ROS_HOME 或 ~/.ros>/rosdep/sources.cache/（里面是 pickle + index）
+  local base="${ROS_HOME:-$HOME/.ros}"
+  [[ -f "$base/rosdep/sources.cache/index" ]]
+}
+
+ensure_rosdep() {
+  command -v rosdep >/dev/null 2>&1 || fail "找不到 rosdep —— ROS 安装不完整（缺 python3-rosdep）"
+
+  if rosdep_ready; then
+    info "rosdep 数据库：已就绪"
+    return 0
+  fi
+
+  if (( DRY_RUN )); then
+    info "rosdep 数据库：未初始化（dry-run 不处理）"
+    info "          真跑时会执行：sudo rosdep init（若缺）&& rosdep update"
+    info "dry-run 到此结束：rosdep 未初始化，后续依赖解析无从模拟"
+    exit 0
+  fi
+
+  if (( INSTALL_ROS )); then
+    echo
+    echo "== 初始化 rosdep 数据库 =="
+    info "检测到 rosdep 尚未初始化，正在初始化（需要 root + 网络）"
+    if [[ ! -d /etc/ros/rosdep/sources.list.d ]]; then
+      $SUDO rosdep init || true
+    fi
+    rosdep update || fail "rosdep update 失败 —— 检查网络后重试，或手动执行 sudo rosdep init && rosdep update"
+    rosdep_ready || fail "rosdep update 执行完仍未生成数据库 —— 检查 ${HOME}/.ros/rosdep"
+    info "rosdep 数据库：已就绪"
+    return 0
+  fi
+
+  fail "rosdep 数据库尚未初始化。先执行：
+
+    sudo rosdep init && rosdep update
+
+  或者加 --install-ros 让本脚本初始化（需要 root + 网络）。"
+}
+
+# ---------------------------------------------------------------------------
 # 前置检查
 # ---------------------------------------------------------------------------
 section "前置检查"
@@ -366,6 +418,8 @@ section "2/4 载入 ROS 2 Jazzy"
 quiet_source "$ROS_SETUP"
 [[ -n "${ROS_DISTRO:-}" ]] || fail "加载 $ROS_SETUP 后 ROS_DISTRO 仍为空"
 info "ROS_DISTRO=$ROS_DISTRO"
+
+ensure_rosdep
 
 # ---------------------------------------------------------------------------
 # 3) ROS 依赖
