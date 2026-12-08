@@ -9,7 +9,7 @@
 # 不覆盖（本机产物 / 每台机器不同）：
 #   build/  install/  log/  roslog/          —— colcon 与运行期产物
 #   tools/domain.env                        —— 本机选的 DDS 组号，换机器就变
-#   __pycache__/  *.pyc  嵌套 .git/        —— 解释器缓存 / 子仓库元数据
+#   __pycache__/  .pytest_cache/  *.pyc  嵌套 .git/  —— 缓存 / 子仓库元数据
 #
 # 用法：
 #   ./tools/gen_sha256sums.sh          # 原地重写 SHA256SUMS
@@ -35,6 +35,7 @@ trap 'rm -f "$tmp"' EXIT
     ! -path 'tools/domain.env' \
     ! -path '*/__pycache__/*' \
     ! -path '*/.git/*' \
+    ! -path '*/.pytest_cache/*' \
     ! -name '*.pyc'
 } > "$tmp"
 
