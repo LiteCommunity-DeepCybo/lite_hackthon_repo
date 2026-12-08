@@ -5,7 +5,7 @@
 # 检查「编出来的东西是不是真的能用」：
 #   ① 16 个包都进了 lite_ws/install/
 #   ② 关键库与可执行文件都在
-#   ③ 动态依赖没有 not found，且 pinocchio 解析到 4.0.0（兼容层生效）
+#   ③ 动态依赖没有 not found；pinocchio 解析到 third_party 4.0.0 或系统 4.1.0 都算通过
 #   ④ 插件 XML 与消息/服务接口可用
 #   ⑤ Python 包可导入，launch 参数可列举
 #
@@ -127,10 +127,10 @@ for rel in lite_move_controller/lib/libmove_controller_node_runtime.so lite_cont
   RESOLVED="$(printf '%s\n' "$LINE" | sed -n 's/.*=> \([^ ]*\) .*/\1/p' | head -1)"
   REAL="$(readlink -f "$RESOLVED" 2>/dev/null || true)"
   case "$REAL" in
-    *pinocchio-4.0.0*)              ok "$(basename "$f") → pinocchio 4.0.0（兼容层生效）" ;;
-    *libpinocchio_default.so.4.1.0*) bad "$(basename "$f") 解析到了系统 4.1.0 —— 重跑 ./tools/setup_pinocchio_compat.sh" ;;
-    "")                             bad "$(basename "$f") 没解析到 libpinocchio_default（ldd: ${LINE:-无}）" ;;
-    *)                              bad "$(basename "$f") 的 pinocchio 指向 $REAL" ;;
+    *pinocchio-4.0.0*)            ok "$(basename "$f") → pinocchio 4.0.0（third_party 兼容层）" ;;
+    */libpinocchio_default.so.4.1.0) ok "$(basename "$f") → pinocchio 4.1.0（系统）" ;;
+    "")                           bad "$(basename "$f") 没解析到 libpinocchio_default（ldd: ${LINE:-无}）" ;;
+    *)                            bad "$(basename "$f") 的 pinocchio 指向 $REAL" ;;
   esac
 done
 

@@ -1,68 +1,68 @@
 left_shoulder_pitch:
   id: 11
   direction: -1
-  homing_offset: 0.10109002209932977
+  homing_offset: 0.014992722898192978
 left_shoulder_roll:
   id: 12
   direction: -1
-  homing_offset: -1.5483718260749773
+  homing_offset: -1.5580951855893244
 left_shoulder_yaw:
   id: 13
   direction: 1
-  homing_offset: -0.014573262225581751
+  homing_offset: -0.05982707650502095
 left_elbow_pitch:
   id: 14
   direction: -1
-  homing_offset: -0.14684718918590325
+  homing_offset: -0.10504493701252211
 left_wrist_yaw:
   id: 15
   direction: 1
-  homing_offset: -0.04928063673650718
+  homing_offset: -0.05618376094862476
 left_wrist_roll:
   id: 16
   direction: -1
-  homing_offset: 0.09990354762537268
+  homing_offset: 0.06711370761781249
 left_wrist_pitch:
   id: 17
   direction: -1
-  homing_offset: 0.02895477100082816
+  homing_offset: 0.05541674714727912
 left_gripper:
   id: 18
   direction: -1
   interface_type: gripper_opening
-  closed_position: -2.726350556885876
-  open_position: 3.033235974695411
+  closed_position: -0.1069984252878271
+  open_position: 5.577724363391212
 right_shoulder_pitch:
   id: 21
   direction: 1
-  homing_offset: -0.10665087215909119
+  homing_offset: -0.020361819507618506
 right_shoulder_roll:
   id: 22
   direction: -1
-  homing_offset: 1.516157246418427
+  homing_offset: 1.560406217620502
 right_shoulder_yaw:
   id: 23
   direction: 1
-  homing_offset: -0.07037351627353472
+  homing_offset: -0.026461976146451627
 right_elbow_pitch:
   id: 24
   direction: -1
-  homing_offset: 0.13380795456301303
+  homing_offset: 0.20341445703520186
 right_wrist_yaw:
   id: 25
   direction: 1
-  homing_offset: 0.02013411228534312
+  homing_offset: 0.02837951064981692
 right_wrist_roll:
   id: 26
   direction: 1
-  homing_offset: -0.0745920921809392
+  homing_offset: -0.08513853194945298
 right_wrist_pitch:
   id: 27
   direction: -1
-  homing_offset: -0.06289513171040795
+  homing_offset: -0.018600084682651008
 right_gripper:
   id: 28
   direction: -1
   interface_type: gripper_opening
-  closed_position: -0.1418975532490805
-  open_position: 5.617688978332207
+  closed_position: -0.025311455444438025
+  open_position: 5.7694778137278036
