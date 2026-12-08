@@ -47,18 +47,21 @@ source tools/env.sh
 以下三个命令分别在三个已 `source tools/env.sh` 的终端执行。第一条显式选择模拟硬件和双臂 16 轴（含夹爪）模式。
 
 ```bash
+source tools/env.sh
 ros2 launch lite_bringup lite_bringup.launch.py use_fake_hardware:=true start_rviz:=true mode:=arms_grippers controller:=modes control_mode:=mit source_names:=lite_move_controller
 ```
 
 底层启动需要数秒。在第二个终端运行启动 Move。此时 Move 可以通过原有切换流程申请 TRACKING。
 
 ```bash
+source tools/env.sh
 ros2 launch lite_move_controller move_controller.launch.py mode:=regular joint_mode:=arms_grippers task_target_format:=tf2
 ```
 
 等待 `/lite_move_controller/status` 报告 STANDBY 且桥已授权，在第三个终端运行示例。默认轨迹左侧直径 12 cm，右侧是边长 8 cm 的圆角方形。示例使用公开服务进行 IK 预检、预摆位、使能和停用。
 
 ```bash
+source tools/env.sh
 ros2 run lite_move_controller run_circle_square.py --enable-gripper --duration 45 --stats-file /tmp/lite-circle-square.csv
 ```
 
@@ -161,7 +164,6 @@ ros2 service call /controller_manager/list_controllers \
 
 ```bash
 source tools/env.sh
-./tools/wait_stack_ready.sh      # 等 hold/tracking 被 spawner 加载完
 ros2 launch lite_move_controller move_controller.launch.py \
   mode:=regular joint_mode:=arms_grippers task_target_format:=tf2
 ```
@@ -176,6 +178,7 @@ spawner 以 `--inactive` 异步加载，实测晚 1~3 秒；这之前起 Move �
 ### 5. 终端 3：确认就绪，先短跑再正式跑
 
 ```bash
+source tools/env.sh
 ros2 topic echo /lite_move_controller/status --once
 ```
 
@@ -216,18 +219,6 @@ MIT 指令 —— 表现为"进程都停了，手臂还带电、甚至持续抖�
 ./tools/safe_stop.sh --disable-motors # 额外让电机彻底失能（臂会立刻下沉，需有人扶）
 ```
 
-### 7. 回归验证：目标中断后保持点是否被改成实测
-
-```bash
-./tools/verify_hold_target.py         # 只看计划，不发指令
-./tools/verify_hold_target.py --yes   # 右肘 ±0.05 rad 点动两轮，每轮 stopping 后采样
-```
-
-脚本通过 `/lite_move_controller/joint_target` 下发关节目标、中断、再采样
-`/joint_states` 与 `/lite_bridge/motion_command`，判定**多次 stop 之间被观察关节的
-下发目标是否保持不变**。PASS 说明修复生效；FAIL 说明仍在“stop 一次爬一格”。
-采样落在 `/tmp/hold_target_check.csv`。
-
 脚本的动作顺序：`disable` 停轨迹 → 调 `/lite_bridge/standby` 解除源锁定并降到本组安全档
 （MIT 组 = HOLD 纯阻尼，CSP 组 = CSP_MONITOR）→ 等 1 秒让安全档帧落到电机 → 按
 "先 Move、后底层"的次序 `SIGINT` 各 `ros2 launch`，**默认绝不 SIGKILL** → 最后报告残留进程
@@ -243,8 +234,6 @@ MIT 指令 —— 表现为"进程都停了，手臂还带电、甚至持续抖�
 ```bash
 chmod +x tools/install-dsh.sh
 ./tools/install-dsh.sh                     # 系统级，需要 sudo（推荐）
-# ./tools/install-dsh.sh --user            # 用户级，装到 ~/.local，不需要 sudo
-# ./tools/install-dsh.sh --registry https://registry.npmmirror.com   # 国内换 npm 镜像
 ```
 
 脚本依次做：装 apt 依赖（`curl` / `ca-certificates` / `gnupg` / `build-essential` /
