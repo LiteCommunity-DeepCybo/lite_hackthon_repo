@@ -174,7 +174,9 @@ ros2 launch lite_move_controller move_controller.launch.py \
 **先等控制器就绪再起 Move。** `zero_torque` 先激活，`hold` / `tracking` 由另一个
 spawner 以 `--inactive` 异步加载，实测晚 1~3 秒；这之前起 Move 会因
 「切 MIT TRACKING 失败：tracking_controller 未加载」直接进 FAULT。
-`wait_stack_ready.sh` 就是在等 `zero_torque=active` 且 `hold/tracking` 已加载。
+`wait_stack_ready.sh` 等两件事：三个 MIT 控制器（`zero_torque` / `hold` / `tracking`）
+都已加载，且 `/joint_states` ≥ 20 Hz —— 后者不满足时 Move 会因 `state_timeout_ms`
+超时直接进 FAULT（报「待命中 /joint_states 不新鲜」）。
 
 等到日志出现 `启动自检通过：…数据源 'lite_move_controller' 已授权` 和 `lite_move_controller 已启动`。**起得太早也会 fail-fast 退出**（`exit 1`，桥还没授权），之后示例就会报 `/lite_move_controller/get_status 不可用`。
 
