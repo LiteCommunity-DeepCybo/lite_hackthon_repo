@@ -84,12 +84,9 @@ install(PROGRAMS scripts/motor_monitor.py
 install(DIRECTORY include/
   DESTINATION include
 )
-install(DIRECTORY launch config docs
+install(DIRECTORY launch config
   DESTINATION share/${PROJECT_NAME}
   OPTIONAL
-)
-install(FILES README.md
-  DESTINATION share/${PROJECT_NAME}
 )
 
 # --- 单元测试（纯逻辑，不依赖 ROS）---
