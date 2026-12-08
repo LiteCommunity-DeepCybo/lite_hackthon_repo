@@ -6,6 +6,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <cinttypes>
+#include <thread>
 #include <sstream>
 
 namespace lite_bridge
@@ -286,6 +289,8 @@ void BridgeNode::declareParameters()
   declare_parameter<double>("mode_tick_hz", 5.0);
   // 等 controller_manager switch_controller 应答的超时（ms）。
   declare_parameter<std::int64_t>("switch_timeout_ms", 10000);
+  // 启动期等 spawner 把 hold/tracking 加载完的最长时间（ms）。
+  declare_parameter<std::int64_t>("startup_wait_ms", 3000);
   // 等驱动 ~/set_enabled 应答的超时（ms）。
   // ⚠️ 驱动的使能序列是**同步**的，两臂 14 台累计约 2.1 秒（每台 sleep 150ms
   //    避免撑爆 gs_usb TX FIFO），所以这个值不能太小。
@@ -418,6 +423,7 @@ bool BridgeNode::loadConfiguration(std::string & err)
   csp_hold_name_ = get_parameter("csp_hold_controller").as_string();
   csp_tracking_name_ = get_parameter("csp_tracking_controller").as_string();
   switch_timeout_ms_ = get_parameter("switch_timeout_ms").as_int();
+  startup_wait_ms_ = get_parameter("startup_wait_ms").as_int();
   enable_timeout_ms_ = get_parameter("enable_timeout_ms").as_int();
 
   // 开机时的模式记账初值：按协议猜一个**安全档**，随后由 tickModeSync()
@@ -1159,17 +1165,44 @@ bool BridgeNode::requestMode(Mode target, std::string & message)
 
   const std::string target_name = modeControllerName(target);
 
+  // 启动期竞争：hold/tracking 由 spawner 异步加载，可能晚于 Move 的第一次
+  // set_mode。在 startup_wait_ms 内轮询（tickModeSync 在 MultiThreadedExecutor
+  // 的另一个线程里刷新 loaded_controllers_，这里 sleep 不会饿死它）。
   {
-    std::lock_guard<std::mutex> lk(mode_mutex_);
-    if (!loaded_controllers_.empty() && !controllerLoaded(target_name)) {
-      std::string have;
-      for (const auto & n : loaded_controllers_) {
-        if (!have.empty()) {have += ", ";}
-        have += n;
+    auto wait_until = std::chrono::steady_clock::now() +
+      std::chrono::milliseconds(std::max<std::int64_t>(0, startup_wait_ms_));
+    bool waited = false;
+    while (true) {
+      bool loaded_now = false;
+      {
+        std::lock_guard<std::mutex> lk(mode_mutex_);
+        loaded_now = loaded_controllers_.empty() ||
+          loaded_controllers_.count(target_name) > 0;
       }
-      message = "目标控制器 '" + target_name +
-        "' **未加载**，无法切换。已加载的有：" + have;
-      return false;
+      if (loaded_now) {break;}
+      if (std::chrono::steady_clock::now() >= wait_until) {
+        std::string have;
+        {
+          std::lock_guard<std::mutex> lk(mode_mutex_);
+          for (const auto & n : loaded_controllers_) {
+            if (!have.empty()) {have += ", ";}
+            have += n;
+          }
+        }
+        message = "目标控制器 '" + target_name + "' **未加载**，无法切换"
+          + (waited ? "（已等待 " + std::to_string(startup_wait_ms_) + " ms）" : "")
+          + "。已加载的有：" + have +
+          "\n提示：hold/tracking 由 spawner 异步加载，通常比 zero_torque 晚 1~3 秒；"
+          "可等 3 个控制器都就绪后再启动 Move（./tools/wait_stack_ready.sh）。";
+        return false;
+      }
+      if (!waited) {
+        RCLCPP_INFO(get_logger(),
+          "目标控制器 '%s' 尚未加载，最多等 %" PRId64 " ms（spawner 异步加载）",
+          target_name.c_str(), startup_wait_ms_);
+        waited = true;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
   }
 

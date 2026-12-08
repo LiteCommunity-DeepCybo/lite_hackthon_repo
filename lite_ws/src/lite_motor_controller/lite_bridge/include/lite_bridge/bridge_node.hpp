@@ -349,6 +349,14 @@ private:
 
   /// 等服务应答的超时（ms）。吸收自 mode_manager 的硬编码值。
   std::int64_t switch_timeout_ms_{10000};
+
+  /// 启动期等待「目标控制器被 spawner 加载」的最长时间（ms）。
+  ///
+  /// 为什么需要：hold/tracking 由 launch 的 spawner 以 --inactive 异步加载，
+  /// 实测比 zero_torque 晚 2~3 秒。Move 节点若在这之前 set_mode→TRACKING，
+  /// bridge 会判定「未加载」直接失败，Move 侧随即进 FAULT。
+  /// 这里在 startup_wait_ms 内轮询 loaded_controllers_ 再决定是否失败。
+  std::int64_t startup_wait_ms_{3000};
   std::int64_t enable_timeout_ms_{15000};
 
   rclcpp::Service<robstride_msgs::srv::SetMode>::SharedPtr set_mode_srv_;

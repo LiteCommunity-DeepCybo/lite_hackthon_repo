@@ -74,7 +74,16 @@ ros2 run lite_move_controller run_circle_square.py --enable-gripper --duration 4
 ./tools/cleanup_ros_processes.sh                 # 只查询，打印进程表和角色
 ./tools/cleanup_ros_processes.sh --kill -y       # 清理全部
 ./tools/cleanup_ros_processes.sh --keep-newest   # 每类只保留最新一套，其余清理
+
+# 全机清理（不限于本工作空间；默认只看不杀）
+./tools/kill_all_ros.sh            # 列出所有 ROS 进程（含别的终端/遗留栈/rviz）
+./tools/kill_all_ros.sh -y         # SIGINT → SIGTERM，并清理 /dev/shm 里的 FastDDS 残留
+./tools/kill_all_ros.sh -y --force # 仍不退出的再 SIGKILL（⚠️ 跳过驱动收尾）
 ```
+
+`kill_all_ros.sh` 会顺带停掉 `ros2 daemon`、删除本用户在 `/dev/shm` 里的
+`fastrtps_*`/`sem.fastrtps_*` 段 —— 反复 launch 后出现
+`Failed to create segment ... Permission denied` 时就是它们没清干净。
 
 
 
@@ -159,11 +168,17 @@ ros2 service call /controller_manager/list_controllers \
 
 ```bash
 source tools/env.sh
+./tools/wait_stack_ready.sh      # 等 hold/tracking 被 spawner 加载完
 ros2 launch lite_move_controller move_controller.launch.py \
   mode:=regular joint_mode:=arms_grippers task_target_format:=tf2
 ```
 
-等到日志出现 `启动自检通过：…数据源 'lite_move_controller' 已授权` 和 `lite_move_controller 已启动`。**起得太早会 fail-fast 退出**（`exit 1`，桥还没授权），之后示例就会报 `/lite_move_controller/get_status 不可用`。
+**先等控制器就绪再起 Move。** `zero_torque` 先激活，`hold` / `tracking` 由另一个
+spawner 以 `--inactive` 异步加载，实测晚 1~3 秒；这之前起 Move 会因
+「切 MIT TRACKING 失败：tracking_controller 未加载」直接进 FAULT。
+`wait_stack_ready.sh` 就是在等 `zero_torque=active` 且 `hold/tracking` 已加载。
+
+等到日志出现 `启动自检通过：…数据源 'lite_move_controller' 已授权` 和 `lite_move_controller 已启动`。**起得太早也会 fail-fast 退出**（`exit 1`，桥还没授权），之后示例就会报 `/lite_move_controller/get_status 不可用`。
 
 ### 5. 终端 3：确认就绪，先短跑再正式跑
 
