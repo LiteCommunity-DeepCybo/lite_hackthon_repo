@@ -3,7 +3,8 @@ lite_ws/build/
 lite_ws/install/
 lite_ws/log/
 lite_ws/roslog/
-roslog/          # 旧版 env.sh 可能把 ROS_HOME 指到仓库根（历史残留）
+# 旧版 env.sh 可能把 ROS_HOME 指到仓库根（历史残留）
+roslog/
 
 # 本机 DDS 组号（每台机器自己 ./tools/select_domain.sh 生成）
 tools/domain.env

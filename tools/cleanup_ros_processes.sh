@@ -7,8 +7,10 @@
 #   * Ctrl-Z 挂起的进程是 T 状态，收不到 SIGTERM —— 必须先 SIGCONT 再 SIGTERM；
 #   * 先终止 ros2 launch 父进程，它会带着子节点一起退出，再补刀残留叶子进程；
 #   * 被终止的 PID 会在 --timeout 秒后仍存活时升级为 SIGKILL；
-#   * 只处理本工作空间 lite_ws/install 下的进程，以及 ros2 launch lite_bringup /
+#   * 默认只处理本工作空间 lite_ws/install 下的进程，以及 ros2 launch lite_bringup /
 #     lite_move_controller 的父进程；不会碰其它工程的 ros2_control_node、rviz2。
+#   * --all 时扩到**全机**：所有 /opt/ros、lite_ws/install、ros2 launch/run/daemon、
+#     rviz2、gazebo；并顺带停 ros2 daemon、清 /dev/shm 里的 FastDDS 残留段。
 #
 # 用法：
 #   ./tools/cleanup_ros_processes.sh                  # 查询
@@ -20,12 +22,21 @@ set -uo pipefail
 SCRIPT_PATH=$(readlink -f "${BASH_SOURCE[0]}")
 WORKSPACE=$(cd "$(dirname "${SCRIPT_PATH}")/.." && pwd)
 
+# 载入 ROS（只是为了 --all 收尾时能调 `ros2 daemon stop`；失败不影响清理）
+if [[ -f /opt/ros/jazzy/setup.bash ]]; then
+  set +u
+  # shellcheck disable=SC1091
+  source /opt/ros/jazzy/setup.bash >/dev/null 2>&1
+  set -u
+fi
+
 DO_KILL=0
 KEEP_NEWEST=0
 ASSUME_YES=0
 DOMAIN_FILTER=""
 TIMEOUT=8
 USE_LAUNCH_SEEDS=1
+SCOPE_ALL=0
 
 usage() {
   cat <<'EOF'
@@ -40,6 +51,8 @@ usage() {
   --timeout S       SIGTERM 后等待多少秒再 SIGKILL（默认 8）
   --workspace DIR   指定工作空间根目录（默认脚本上一级）
   --no-launch-seeds 只按 lite_ws/install 路径匹配，不按 `ros2 launch lite_*` 包名匹配
+  --all, --global   扩到全机：所有 ROS 进程（含别的终端/遗留栈/rviz2/gazebo/ros2 daemon），
+                    并在 --kill 后清理本用户 /dev/shm 里的 FastDDS 残留段
   -h, --help        显示本帮助
 EOF
 }
@@ -53,6 +66,7 @@ while (($#)); do
     --timeout) TIMEOUT="${2:?--timeout 需要一个值}"; shift ;;
     --workspace) WORKSPACE="${2:?--workspace 需要一个目录}"; shift ;;
     --no-launch-seeds) USE_LAUNCH_SEEDS=0 ;;
+    --all|--global) SCOPE_ALL=1 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "未知参数: $1" >&2; usage >&2; exit 2 ;;
   esac
@@ -115,6 +129,12 @@ for pid in "${PIDS[@]}"; do
   cmd=${CMD_OF[$pid]}
   [[ "$cmd" == *"cleanup_ros_processes.sh"* ]] && continue
   seed=0
+  if ((SCOPE_ALL)); then
+    case "$cmd" in
+      */opt/ros/jazzy/*|*_ros2_daemon*|*"ros2 launch"*|*"ros2 run"*|*"ros2 daemon"*|\
+      *"ros2 bag"*|*rviz2*|*"gz sim"*|*gazebo*) seed=1 ;;
+    esac
+  fi
   [[ "$cmd" == *"$WORKSPACE/lite_ws/install/"* ]] && seed=1
   # 任意 lite_* 包的 launch 都算种子：lite_bringup / lite_move_controller /
   # lite_calibration …… 它们的子进程（ros2_control_node、robot_state_publisher）
@@ -169,7 +189,11 @@ if [[ -n "$DOMAIN_FILTER" ]]; then
 fi
 
 if ((${#SCOPE[@]} == 0)); then
-  echo "没有发现本工作空间的 ROS 进程（工作空间: $WORKSPACE）"
+  if ((SCOPE_ALL)); then
+    echo "没有发现任何 ROS 进程（全机范围）"
+  else
+    echo "没有发现本工作空间的 ROS 进程（工作空间: $WORKSPACE；试试 --all）"
+  fi
   exit 0
 fi
 
@@ -312,5 +336,32 @@ else
     printf '  %-7s %s\n' "$pid" "$(ps -o args= -p "$pid" 2>/dev/null | cut -c1-70)"
   done
 fi
+if ((SCOPE_ALL)) && ((DO_KILL)); then
+  echo
+  echo "== 收尾（--all）=="
+  if command -v ros2 >/dev/null 2>&1; then
+    if timeout 5 ros2 daemon stop >/dev/null 2>&1; then
+      echo "  ✓ ros2 daemon 已停止"
+    else
+      echo "  · ros2 daemon 未在运行（或已退出）"
+    fi
+  else
+    echo "  · 找不到 ros2（未载入 ROS 环境），跳过 daemon 停止"
+  fi
+
+  mapfile -t shm < <(find /dev/shm -maxdepth 1 \( -name 'fastrtps_*' \
+    -o -name 'sem.fastrtps_*' -o -name 'fast_datasharing_*' \) \
+    -user "$(id -un)" 2>/dev/null)
+  if ((${#shm[@]} > 0)); then
+    rm -f -- "${shm[@]}" 2>/dev/null
+    echo "  ✓ 已清理 ${#shm[@]} 个本用户 FastDDS 共享内存段"
+  else
+    echo "  · /dev/shm 无本用户残留"
+  fi
+  others=$(find /dev/shm -maxdepth 1 \( -name 'fastrtps_*' -o -name 'sem.fastrtps_*' \) \
+    ! -user "$(id -un)" 2>/dev/null | wc -l)
+  ((others > 0)) && echo "  ! 仍有 $others 个段属于其他用户（多为 root）—— 需 sudo 清理"
+fi
+
 echo
 echo "  再次不带参数运行本脚本即可确认当前状态。"

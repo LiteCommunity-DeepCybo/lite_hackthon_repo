@@ -71,18 +71,18 @@ ros2 run lite_move_controller run_circle_square.py --enable-gripper --duration 4
 （`发现重复的运动命令/状态/机器人描述发布者`）。用脚本查询和清理：
 
 ```bash
+# 默认范围：本工作空间的栈
 ./tools/cleanup_ros_processes.sh                 # 只查询，打印进程表和角色
 ./tools/cleanup_ros_processes.sh --kill -y       # 清理全部
 ./tools/cleanup_ros_processes.sh --keep-newest   # 每类只保留最新一套，其余清理
 
-# 全机清理（不限于本工作空间；默认只看不杀）
-./tools/kill_all_ros.sh            # 列出所有 ROS 进程（含别的终端/遗留栈/rviz）
-./tools/kill_all_ros.sh -y         # SIGINT → SIGTERM，并清理 /dev/shm 里的 FastDDS 残留
-./tools/kill_all_ros.sh -y --force # 仍不退出的再 SIGKILL（⚠️ 跳过驱动收尾）
+# 全机范围：连别的终端/遗留栈/rviz/gazebo 一起清
+./tools/cleanup_ros_processes.sh --all           # 只查询
+./tools/cleanup_ros_processes.sh --all --kill -y # 清理，并顺带停 ros2 daemon、清 /dev/shm 残留
 ```
 
-`kill_all_ros.sh` 会顺带停掉 `ros2 daemon`、删除本用户在 `/dev/shm` 里的
-`fastrtps_*`/`sem.fastrtps_*` 段 —— 反复 launch 后出现
+`--all` 收尾会删除本用户在 `/dev/shm` 里的 `fastrtps_*` / `sem.fastrtps_*` /
+`fast_datasharing_*` 段 —— 反复 launch 后出现
 `Failed to create segment ... Permission denied` 时就是它们没清干净。
 
 
