@@ -56,10 +56,12 @@ ros2 launch lite_bringup lite_bringup.launch.py use_fake_hardware:=true start_rv
 ```bash
 source tools/env.sh
 ros2 launch lite_move_controller move_controller.launch.py \
-  mode:=regular joint_mode:=arms_grippers
+  mode:=regular joint_mode:=arms_grippers task_target_format:=tf2
 ```
 
-等待 `/lite_move_controller/status` 报告 STANDBY 且桥已授权，在第三个终端运行示例。默认轨迹左侧直径 12 cm，右侧是边长 8 cm 的圆角方形。示例使用公开服务进行 IK 预检、预摆位、使能和停用。
+等待 `/lite_move_controller/status` 报告 STANDBY 且桥已授权，在第三个终端运行示例。默认轨迹左侧直径 12 cm，右侧是边长 8 cm 的圆角方形。示例使用公开服务进行 IK 预检、预摆位、使能和停用。加 `--check-only` 只做 IK 预检、
+不动机器人（轨迹点解算不过就不发指令）；`--target-topic` 可改目标话题，
+`--joint-states-topic` 可改实测来源。
 
 ```bash
 source tools/env.sh
@@ -168,7 +170,7 @@ ros2 service call /controller_manager/list_controllers \
 ```bash
 source tools/env.sh
 ros2 launch lite_move_controller move_controller.launch.py \
-  mode:=regular joint_mode:=arms_grippers
+  mode:=regular joint_mode:=arms_grippers task_target_format:=tf2
 ```
 
 **先等控制器就绪再起 Move。** `zero_torque` 先激活，`hold` / `tracking` 由另一个
@@ -212,7 +214,7 @@ ros2 run lite_move_controller run_circle_square.py \
 
 | 方向 | 接口 | 类型 | 说明 |
 |---|---|---|---|
-| 输入 | `/lite_move_controller/task_target` | `move_msgs/msg/MoveTargetArray` | 末端位姿目标（`TARGET_POSE`） |
+| 输入 | `/lite_move_controller/task_target` | `tf2_msgs/msg/TFMessage` | 末端位姿目标；`task_target_format:=tf2`（默认）为 TF，`legacy` 时退化为 `MoveTargetArray` |
 | 输入 | `/lite_move_controller/joint_target` | `move_msgs/msg/MoveTargetArray` | 关节目标 / IK 结果（`TARGET_JOINTS`，每臂 7 维） |
 | 输入 | `/gripper/command` | `sensor_msgs/msg/JointState` | 夹爪开合，归一化 `0..1`；话题名由 `gripper_command_topic` 决定，默认 `/lite_move_controller/gripper_command` |
 | 服务 | `/gripper/set_opening` | `move_msgs/srv/SetGripperOpening` | 按每指位移（米）设置夹爪开合 |
