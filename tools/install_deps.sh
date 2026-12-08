@@ -19,7 +19,8 @@
 #
 # 用法：
 #   ./tools/install_deps.sh                  # 正常安装
-#   ./tools/install_deps.sh --install-ros    # 缺 ROS 时先装 ROS；缺 rosdep 数据库时也会初始化
+#   ./tools/install_deps.sh --install-ros    # 自愈：缺 ROS 装 ROS、缺 rosdep 补命令、缺数据库做 init/update，
+#                                            # 并在 apt 失败时自动刷新索引重试一次
 #   ./tools/install_deps.sh --preflight      # 只读预检：报告缺什么、要下多大，不改系统
 #   ./tools/install_deps.sh --dry-run        # 只打印将执行的动作，不改系统
 #   ./tools/install_deps.sh --skip-checksum  # 跳过第 1 步（改动过归档文件时用）
@@ -326,8 +327,20 @@ rosdep_ready() {
 }
 
 ensure_rosdep() {
-  command -v rosdep >/dev/null 2>&1 || fail "找不到 rosdep —— ROS 安装不完整（缺 python3-rosdep）"
+  # 1) rosdep 命令本身（最小安装的 ROS 可能没有）
+  if ! command -v rosdep >/dev/null 2>&1; then
+    if (( INSTALL_ROS )) && (( ! DRY_RUN )); then
+      info "缺少 rosdep 命令，尝试安装 python3-rosdep"
+      $SUDO apt-get update -qq || true
+      $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y python3-rosdep \
+        || fail "安装 python3-rosdep 失败 —— 检查 apt 源与网络"
+      command -v rosdep >/dev/null 2>&1 || fail "装完 python3-rosdep 仍找不到 rosdep 命令"
+    else
+      fail "找不到 rosdep —— 它随 ROS 一起安装（python3-rosdep）；加 --install-ros 可让本脚本补上"
+    fi
+  fi
 
+  # 2) 数据库
   if rosdep_ready; then
     info "rosdep 数据库：已就绪"
     return 0
@@ -340,24 +353,36 @@ ensure_rosdep() {
     exit 0
   fi
 
-  if (( INSTALL_ROS )); then
-    echo
-    echo "== 初始化 rosdep 数据库 =="
-    info "检测到 rosdep 尚未初始化，正在初始化（需要 root + 网络）"
-    if [[ ! -d /etc/ros/rosdep/sources.list.d ]]; then
-      $SUDO rosdep init || true
-    fi
-    rosdep update || fail "rosdep update 失败 —— 检查网络后重试，或手动执行 sudo rosdep init && rosdep update"
-    rosdep_ready || fail "rosdep update 执行完仍未生成数据库 —— 检查 ${HOME}/.ros/rosdep"
-    info "rosdep 数据库：已就绪"
-    return 0
-  fi
-
-  fail "rosdep 数据库尚未初始化。先执行：
+  if (( ! INSTALL_ROS )); then
+    fail "rosdep 数据库尚未初始化。先执行：
 
     sudo rosdep init && rosdep update
 
   或者加 --install-ros 让本脚本初始化（需要 root + 网络）。"
+  fi
+
+  echo
+  echo "== 初始化 rosdep 数据库 =="
+  if [[ -d /etc/ros/rosdep/sources.list.d ]]; then
+    info "已存在 /etc/ros/rosdep/sources.list.d，跳过 rosdep init"
+  else
+    info "执行 sudo rosdep init"
+    if ! $SUDO rosdep init; then
+      info "rosdep init 返回非零（若提示已初始化可忽略），继续尝试 update"
+    fi
+  fi
+
+  info "执行 rosdep update（下载 rosdep 索引，需要网络）"
+  if ! rosdep update; then
+    fail "rosdep update 失败。常见原因：
+  · 网络 / 代理不通
+  · ~/.ros 属主不对（曾用 sudo 跑过 rosdep）→ sudo chown -R \$USER \$HOME/.ros
+  处理后可手动重试：sudo rosdep init && rosdep update"
+  fi
+  if ! rosdep resolve std_msgs >/dev/null 2>&1; then
+    fail "rosdep 数据库仍不可用（rosdep resolve std_msgs 失败）—— 检查 ${ROS_HOME:-$HOME/.ros}/rosdep"
+  fi
+  info "rosdep 数据库：已就绪"
 }
 
 # ---------------------------------------------------------------------------
@@ -430,7 +455,14 @@ ROSDEP_ARGS=(install --from-paths lite_ws/src --ignore-src -r -y)
 
 # ament_python / robstride_hardware 在 rosdep 库里没有定义，-r 会跳过并继续
 if ! rosdep "${ROSDEP_ARGS[@]}"; then
-  fail "rosdep 执行失败 —— 若提示没有 rosdep 数据库，先跑：sudo rosdep init && rosdep update"
+  if (( INSTALL_ROS )) && (( ! DRY_RUN )); then
+    echo
+    info "rosdep install 失败，刷新 apt 索引后重试一次……"
+    $SUDO apt-get update -qq || info "apt-get update 也失败了（继续尝试安装）"
+    rosdep "${ROSDEP_ARGS[@]}" || fail "rosdep install 仍然失败（原因见上方输出）"
+  else
+    fail "rosdep 执行失败 —— 可先 sudo apt-get update 再重试；若提示数据库未初始化，先跑 sudo rosdep init && rosdep update"
+  fi
 fi
 info "rosdep 处理完毕"
 
@@ -443,7 +475,15 @@ APT_ARGS=(install -y "${EXTRA_PKGS[@]}")
 info "包：${EXTRA_PKGS[*]}"
 
 if ! $SUDO env DEBIAN_FRONTEND=noninteractive apt-get "${APT_ARGS[@]}"; then
-  fail "apt-get 安装失败 —— 若是索引过期，先跑：${SUDO:-} apt-get update；若是 sudo 需要终端，请在交互终端里执行本脚本"
+  if (( INSTALL_ROS )) && (( ! DRY_RUN )); then
+    echo
+    info "apt-get 失败，刷新索引后重试一次……"
+    $SUDO apt-get update || fail "apt-get update 失败 —— 检查网络/镜像后重试"
+    $SUDO env DEBIAN_FRONTEND=noninteractive apt-get "${APT_ARGS[@]}" \
+      || fail "apt-get 安装仍然失败（原因见上方输出）"
+  else
+    fail "apt-get 安装失败 —— 若是索引过期，先跑：${SUDO:-} apt-get update；若是 sudo 需要终端，请在交互终端里执行本脚本"
+  fi
 fi
 
 # ---------------------------------------------------------------------------
