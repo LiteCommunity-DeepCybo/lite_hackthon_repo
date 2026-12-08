@@ -194,8 +194,10 @@ if [[ "$FAIL" -eq 0 ]]; then
   echo " ✓ 构建自检全部通过"
   echo
   echo " 下一步："
-  if [[ ! -f "$WORKSPACE/tools/domain.env" && -z "${ROS_DOMAIN_ID:-}" ]]; then
-    echo "     ./tools/select_domain.sh     # 还没选 DDS 域号（10 个组），只需一次"
+  if [[ -f "$WORKSPACE/tools/domain.env" || -n "${ROS_DOMAIN_ID:-}" ]]; then
+    echo "     ./tools/select_domain.sh     # 只需一次：选本组 DDS 域号（已选过可跳过）"
+  else
+    echo "     ./tools/select_domain.sh     # 先选本组 DDS 域号（10 个组），只需一次"
   fi
   echo "     source tools/env.sh          # 每个新终端：DDS 域 / ROS_HOME / install 一次配好"
   echo "     ros2 launch lite_bringup lite_bringup.launch.py use_fake_hardware:=true \\"
