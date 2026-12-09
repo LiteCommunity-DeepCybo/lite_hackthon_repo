@@ -35,21 +35,8 @@ source tools/env.sh                 # 之后每个新终端都只要这一句
 | 版本 | 日期 | 说明 |
 |------|------|------|
 | v0.1.0-rc22 | 2026-12-09 | `install_env.sh` 合并进 `select_domain.sh`：跑一次即写 `domain.env` + `~/.bashrc`（`--no-env` / `--remove-env` 可调）；删除 `install_env.sh` |
-| v0.1.0-rc21 | 2026-12-09 | 回退 rc20 的仓库根 `.dsh/skills` 软链：根目录不需要；skill 只放 `lite_ws/.dsh/skills/`（隐藏目录，`ls` 要加 `-a`）；`install-dsh.sh --skills-dir` 按需复制 |
-| v0.1.0-rc20 | 2026-12-09 | 恢复仓库根 `.dsh/skills`：作为指向 `lite_ws/.dsh/skills` 的软链随包分发（DSH 项目级路径，解包即识别；内容仍只存一份）；`install-dsh.sh` 缺软链时会补建 |
-| v0.1.0-rc19 | 2026-12-09 | 系统源/ROS 源/dsh 源写死中科大：`install_deps.sh` 自动备份并写入 `ubuntu.sources`（`--preflight` 只读）；删除 `set_apt_source.sh` 与手动换源步骤；`install-dsh.sh` 默认中科大 node/npm（不可用时回退）；README 精简 |
-| v0.1.0-rc18 | 2026-12-09 | 删除系统源自动测速（`switch_apt_source.sh`）；改为固定中科大源：新增 `tools/set_apt_source.sh`（备份 `ubuntu.sources.bak` 后写入固定内容），`install_deps.sh` 不再改动系统源 |
-| v0.1.0-rc17 | 2026-12-09 | 修复 `lite_controller` 在**全新解包**时构建失败：`install(DIRECTORY config launch ...)` 遇到空/不存在的 `launch/` 会报 `file INSTALL cannot find .../launch`；改为 `OPTIONAL` |
-| v0.1.0-rc16 | 2026-12-09 | skill 放 `lite_ws/.dsh/skills/`（随包）；`install-dsh.sh` 默认不再向仓库根复制，`--skills-dir` 按需复制；其余同 rc12 的系统源测速 / install_env |
-| v0.1.0-rc10 | 2026-12-09 | 修正 `install-dsh.sh` 的 skill 安装路径：改为 DSH 真正读取的 `<仓库根>/.dsh/skills`（之前误装到 `lite_ws/skills`，DSH 不识别）；标签/清单同步 |
-| v0.1.0-rc9 | 2026-12-09 | 来自 `move_dsh_update_1209` 分支：`lite_move_controller` 整包替换（tf2 目标适配器回归、新夹爪接口）；标定更新为 12-09 实机版；`install-dsh.sh` 增加标定/抓取 skill 安装（`lite_ws/skills/`）；新增 `cleanup_ros_processes.sh --all`、`wait_stack_ready.sh`；内置标定 skill 目录移除 |
-| v0.1.0-rc8 | 2026-12-07 | 结构变更：ROS 工作区移入 `lite_ws/`；新增 6 个包（mcp_server / moveit2 / vision×4），共 16 个包 |
-| v0.1.0-rc7 | 2026-12-04 | 来自 `lite_motor_controller-feat-lite-description-20261204` 分支：新增相机/腕部/指爪 flex 网格，修复 `world_root` 底座（RViz 中架子消失） |
-| v0.1.0-rc6 | 2026-12-04 | `install_deps.sh --preflight` 只读预检；新增相机栈与 MoveIt 组件依赖；附带 `tools/install-dsh.sh` 并在 README 加 dsh 附录 |
-| v0.1.0-rc5 | 2026-12-03 | 统一「下一步」提示（install_deps / check_build）；`can_up.sh apply` 输出精简 |
-| v0.1.0-rc4 | 2026-12-03 | `install_deps.sh` 支持 `--install-ros`：新机器缺 ROS 2 Jazzy 时给出指引或直接安装 |
-| v0.1.0-rc3 | 2026-12-03 | 依赖脚本增加 `ros-jazzy-realsense2-camera`；加入 CI 完整性校验 |
-| v0.1.0-rc2 | 2026-12-02 | 首个交付快照：10 个 ROS 2 包 + pinocchio 4.0.0 兼容层 |
+
+> 历史版本（rc2–rc21）的 Release 与 tag 已下架；需要回溯时用 `git log` / `git show <commit>`，代码都在 `main` 历史里。
 
 ## 完整性自查
 
