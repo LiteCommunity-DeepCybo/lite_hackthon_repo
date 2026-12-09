@@ -4,35 +4,12 @@
 
 ## 安装
 
-解压后进入包含本文件的目录。**前提：这台机器已经装好 ROS 2 Jazzy**（仅 Ubuntu 24.04
-noble 有二进制包）。如果还没装，第一条命令加 `--install-ros` 让脚本装（约 1.5 GB，
-需要 root 与网络）；也可以按 `./tools/install_deps.sh` 报错里给出的命令手动装。
+**系统源固定为中科大**：`install_deps.sh` 正式安装时会把
+`/etc/apt/sources.list.d/ubuntu.sources` 备份为 `.bak` 并写入中科大源，已是中科大则跳过；
+`--preflight` 只读，只报告当前源。
 
-社区包声明了本轮使用的 pick_ik 和 MoveIt KDL 插件依赖，便于复现同一套求解器。
-
-**系统源固定用中科大，脚本自动写入，不需要额外步骤。** `install_deps.sh` 在正式安装
-（含 `--install-ros`）开始时检查 `/etc/apt/sources.list.d/ubuntu.sources`：
-
-- 已经是中科大 → 跳过；
-- 不是 → 备份为 `ubuntu.sources.bak`，写入固定内容后 `apt-get update`：
-
-```
-Types: deb
-URIs: http://mirrors.ustc.edu.cn/ubuntu/
-Suites: noble noble-updates noble-security
-Components: main restricted universe multiverse
-Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
-```
-
-`--preflight` 是只读的，只报告当前源是不是中科大，不改系统。
-
-ROS 的 apt 源默认用**中科大镜像**（`https://mirrors.ustc.edu.cn/ros2/ubuntu`），换源可设 `ROS_MIRROR`（例如 TUNA 或官方源）。
-
-> ⚠️ **解压/克隆到纯 ASCII 路径**（例如 `~/lite_ws`），不要放在 `~/下载`、`桌面` 这类
-> 含中文的目录。ROS 2 的 rosidl 代码生成不支持非 ASCII 路径，会报
-> `list index: 1 out of range (-1, 0)` 或 `Target dependency ... .idl does not exist`。
-> `tools/build.sh` 会在构建前直接拦住并提示；已经构建过的，移目录后要删掉
-> `lite_ws/build`、`lite_ws/install` 再重编。
+> 工作区请放在纯 ASCII 路径（如 `~/lite_ws`），中文目录会让 rosidl 构建失败；
+> `tools/build.sh` 会在构建前直接拦住并提示。
 
 ```bash
 cd <工作区>
