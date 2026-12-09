@@ -34,6 +34,7 @@ source tools/env.sh                 # 之后每个新终端都只要这一句
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v0.1.0-rc18 | 2026-12-09 | 删除系统源自动测速（`switch_apt_source.sh`）；改为固定中科大源：新增 `tools/set_apt_source.sh`（备份 `ubuntu.sources.bak` 后写入固定内容），`install_deps.sh` 不再改动系统源 |
 | v0.1.0-rc17 | 2026-12-09 | 修复 `lite_controller` 在**全新解包**时构建失败：`install(DIRECTORY config launch ...)` 遇到空/不存在的 `launch/` 会报 `file INSTALL cannot find .../launch`；改为 `OPTIONAL` |
 | v0.1.0-rc16 | 2026-12-09 | skill 放 `lite_ws/.dsh/skills/`（随包）；`install-dsh.sh` 默认不再向仓库根复制，`--skills-dir` 按需复制；其余同 rc12 的系统源测速 / install_env |
 | v0.1.0-rc10 | 2026-12-09 | 修正 `install-dsh.sh` 的 skill 安装路径：改为 DSH 真正读取的 `<仓库根>/.dsh/skills`（之前误装到 `lite_ws/skills`，DSH 不识别）；标签/清单同步 |

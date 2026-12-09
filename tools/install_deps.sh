@@ -19,7 +19,6 @@
 #
 # 用法：
 #   ./tools/install_deps.sh                  # 正常安装
-#   ./tools/install_deps.sh --no-mirror      # 跳过系统源测速（默认会选最快的镜像）
 #   ./tools/install_deps.sh --install-ros    # 自愈：缺 ROS 装 ROS、缺 rosdep 补命令、缺数据库做 init/update，
 #                                            # 并在 apt 失败时自动刷新索引重试一次
 #   ./tools/install_deps.sh --preflight      # 只读预检：报告缺什么、要下多大，不改系统
@@ -55,7 +54,6 @@ DRY_RUN=0
 SKIP_CHECKSUM=0
 INSTALL_ROS=0
 PREFLIGHT=0
-SKIP_MIRROR=0
 ROS_MIRROR="${ROS_MIRROR:-https://mirrors.ustc.edu.cn/ros2/ubuntu}"   # 中科大镜像（原 TUNA）
 
 usage() {
@@ -66,7 +64,6 @@ for arg in "$@"; do
   case "$arg" in
     --dry-run)        DRY_RUN=1 ;;
     --install-ros)    INSTALL_ROS=1 ;;
-    --no-mirror)      SKIP_MIRROR=1 ;;
     --preflight)      PREFLIGHT=1 ;;
     --skip-checksum)  SKIP_CHECKSUM=1 ;;
     -h|--help)        usage; exit 0 ;;
@@ -402,29 +399,6 @@ if [[ "$(id -u)" -ne 0 ]]; then
   SUDO="sudo"
 fi
 (( DRY_RUN )) && SUDO=""
-
-# ---------------------------------------------------------------------------
-# 系统源测速：选最快的 Ubuntu 镜像（--no-mirror 可跳过）
-# ---------------------------------------------------------------------------
-ensure_apt_mirror() {
-  (( SKIP_MIRROR )) && { info "按 --no-mirror 跳过系统源测速"; return 0; }
-  if (( DRY_RUN )); then
-    info "将测速并替换系统 apt 源（dry-run 不执行）"
-    return 0
-  fi
-  if [[ ! -x "$WORKSPACE/tools/switch_apt_source.sh" ]]; then
-    info "找不到 tools/switch_apt_source.sh，跳过源测速"
-    return 0
-  fi
-  info "系统源测速（ustc / tuna / aliyun / huawei / official，约 30 秒）…"
-  if $SUDO "$WORKSPACE/tools/switch_apt_source.sh" --apply --quiet; then
-    info "系统源已切换为最快镜像（备份在 /etc/apt/sources.list.d/ubuntu.sources.bak.*）"
-  else
-    info "系统源替换失败，继续使用现有源"
-  fi
-}
-
-(( PREFLIGHT )) || ensure_apt_mirror
 
 if [[ ! -f "$ROS_SETUP" ]]; then
   if (( PREFLIGHT )); then
