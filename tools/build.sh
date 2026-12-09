@@ -22,6 +22,23 @@ WORKSPACE=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 WS="$WORKSPACE/lite_ws"   # colcon 工作区：src/ build/ install/ log/ 都在这里
 ROS_SETUP=/opt/ros/jazzy/setup.bash
 
+# ⚠️ 路径必须是纯 ASCII：rosidl 的代码生成在中文/空格路径下会报
+#    "list index: 1 out of range (-1, 0)"（rosidl_generate_interfaces.cmake:234），
+#    以及 "Target dependency ... .idl does not exist"。这里提前拦住，避免误以为是依赖问题。
+if printf '%s' "$WORKSPACE" | LC_ALL=C grep -q '[^ -~]' || [[ "$WORKSPACE" == *" "* ]]; then
+  echo "✗ 工作区路径含非 ASCII 字符或空格：" >&2
+  echo "    $WORKSPACE" >&2
+  echo "" >&2
+  echo "  ROS 2 的 rosidl 代码生成不支持非 ASCII 路径（中文目录/空格/特殊符号），" >&2
+  echo "  会报 list index: 1 out of range 或 .idl does not exist。" >&2
+  echo "" >&2
+  echo "  处理：把整个交付目录移到纯 ASCII 路径（例如 ~/lite_ws）后重新构建，" >&2
+  echo "        并删除旧的 lite_ws/build、lite_ws/install（缓存里记着旧路径）：" >&2
+  echo "          mv \"$WORKSPACE\" ~/lite_ws && cd ~/lite_ws" >&2
+  echo "          rm -rf lite_ws/build lite_ws/install && ./tools/build.sh" >&2
+  exit 1
+fi
+
 BUILD_TYPE="Release"
 CLEAN=0
 PASSTHRU=()

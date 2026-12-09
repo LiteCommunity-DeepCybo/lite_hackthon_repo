@@ -23,6 +23,12 @@ sudo ./tools/switch_apt_source.sh --apply --ros  # 顺带把 ROS 源也换成同
 
 ROS 的 apt 源默认用**中科大镜像**（`https://mirrors.ustc.edu.cn/ros2/ubuntu`），换源可设 `ROS_MIRROR`（例如 TUNA 或官方源）。
 
+> ⚠️ **解压/克隆到纯 ASCII 路径**（例如 `~/lite_ws`），不要放在 `~/下载`、`桌面` 这类
+> 含中文的目录。ROS 2 的 rosidl 代码生成不支持非 ASCII 路径，会报
+> `list index: 1 out of range (-1, 0)` 或 `Target dependency ... .idl does not exist`。
+> `tools/build.sh` 会在构建前直接拦住并提示；已经构建过的，移目录后要删掉
+> `lite_ws/build`、`lite_ws/install` 再重编。
+
 ```bash
 cd <工作区>
 ./tools/install_deps.sh --preflight     # 只读预检：先看缺什么、要下多大，不改系统
