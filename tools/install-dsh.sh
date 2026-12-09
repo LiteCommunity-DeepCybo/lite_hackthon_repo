@@ -17,7 +17,7 @@
 #   ./install-dsh.sh --verify-web        # 额外做一次 web 服务冒烟测试
 #   ./install-dsh.sh --dry-run           # 只打印将要执行的命令
 #   ./install-dsh.sh --no-skills         # 不安装标定/抓取 skill
-#   ./install-dsh.sh --skills-dir DIR    # 指定 skill 安装目录（默认 <项目根>/.dsh/skills）
+#   ./install-dsh.sh --skills-dir DIR    # 额外复制一份 skill 到指定目录（如 ~/.dsh/skills）
 #
 # 退出码：0 成功 / 1 失败
 
@@ -351,8 +351,9 @@ verify() {
 }
 
 # ------------------------------------------------------------------ 5. skills
-# DSH 的项目级 skill 目录是 <项目根>/.dsh/skills（见 dsh-skill-filesystem 的 roots()）；
-# 项目根 = 最近的有 .git 的祖先，没有 .git 时退回"含 lite_ws 的目录"。
+# 随包 skill 直接放在 <项目根>/.dsh/skills —— 这正是 DSH 的项目级扫描路径
+# （dsh-skill-filesystem 的 roots()：<项目根>/.dsh/skills、.agents/skills、~/.dsh/skills），
+# 解包后无需安装即可被识别。--skills-dir 只是把同一份复制到别处（例如用户级 ~/.dsh/skills）。
 find_project_root() {
   local d
   for d in "$SCRIPT_DIR/.." "$PWD"; do
@@ -367,52 +368,48 @@ find_project_root() {
 }
 
 install_skills() {
-  step "5/5 安装标定/抓取 skill 到 .dsh/skills"
+  step "5/5 检查标定/抓取 skill"
   if [ "$SKIP_SKILLS" = 1 ]; then
     log "已按 --no-skills 跳过"
     return 0
   fi
 
-  local project src dest
+  local project src
   if ! project="$(find_project_root)"; then
-    warn "找不到项目根（脚本不在仓库 tools/ 下，且当前目录也没有 .git / lite_ws）"
-    warn "用 --skills-dir DIR 指定安装目录，或加 --no-skills 跳过"
+    warn "找不到项目根（脚本不在仓库 tools/ 下）"
     return 0
   fi
-
-  src="$project/lite_ws/.dsh/skill"
-  dest="${SKILLS_DIR:-$project/.dsh/skills}"
+  src="$project/.dsh/skills"
 
   if [ ! -d "$src" ]; then
     warn "找不到随包 skill 目录：$src"
-    warn "（本包的 skill 在 lite_ws/.dsh/skill/ 下；如果是旧包，可用 --no-skills 跳过）"
     return 0
   fi
 
-  log "来源目录 : $src"
-  log "目标目录 : $dest"
-  [ "$DRY" = 1 ] || mkdir -p "$dest"
+  local names
+  names="$(find "$src" -maxdepth 1 -mindepth 1 -type d -printf '%f\n' 2>/dev/null | sort | tr '\n' ' ')"
+  log "随包 skill : $src"
+  log "内容       : ${names:-（空）}"
 
-  local d name
-  for d in "$src"/*/; do
-    [ -d "$d" ] || continue
-    name="$(basename "${d%/}")"
-    if [ "$DRY" = 1 ]; then
-      log "[dry-run] cp -a ${d%/} $dest/$name"
-      continue
-    fi
-    rm -rf "$dest/$name"
-    if cp -a "${d%/}" "$dest/$name"; then
-      ok "$name -> $dest/$name"
-    else
-      warn "复制 $name 失败（源：${d%/}）"
-    fi
-  done
-
-  if [ "$DRY" != 1 ] && [ -d "$dest" ]; then
-    log "当前 skill 目录："
-    find "$dest" -maxdepth 1 -mindepth 1 -type d -printf '  %f\n' 2>/dev/null | sort || true
+  if [ -n "$SKILLS_DIR" ] && [ "$SKILLS_DIR" != "$src" ]; then
+    log "复制到     : $SKILLS_DIR"
+    [ "$DRY" = 1 ] || mkdir -p "$SKILLS_DIR"
+    local d name
+    for d in "$src"/*/; do
+      [ -d "$d" ] || continue
+      name="$(basename "${d%/}")"
+      if [ "$DRY" = 1 ]; then
+        log "[dry-run] cp -a ${d%/} $SKILLS_DIR/$name"
+        continue
+      fi
+      rm -rf "$SKILLS_DIR/$name"
+      cp -a "${d%/}" "$SKILLS_DIR/$name" && ok "$name -> $SKILLS_DIR/$name" \
+        || warn "复制 $name 失败"
+    done
+    return 0
   fi
+
+  ok "skill 已就位（DSH 项目级路径，无需额外安装）"
 }
 
 # ------------------------------------------------------------------ 收尾
