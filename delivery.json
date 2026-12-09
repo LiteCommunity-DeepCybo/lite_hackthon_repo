@@ -1,34 +1,119 @@
 {
   "product": "Lite Community 双臂开发包",
-  "delivery_version": "0.1.0-rc8",
-  "release_date": "2026-12-07",
-  "release_line": "delivery-v0.1.0-rc8",
+  "delivery_version": "0.1.0-rc9",
+  "release_date": "2026-12-09",
+  "release_line": "delivery-v0.1.0-rc9",
   "target": {
     "os": "Ubuntu 24.04 x86-64",
     "ros_distribution": "jazzy",
     "python_abi": "cpython-312-x86_64-linux-gnu"
   },
   "components": [
-    { "name": "robstride_msgs",    "path": "src/lite_motor_controller/robstride_msgs",    "revision": "v0.1.0-rc8" },
-    { "name": "lite_driver",       "path": "src/lite_motor_controller/lite_driver",       "revision": "v0.1.0-rc8", "note": "预编译 liblite_driver.so + 工具" },
-    { "name": "lite_controller",   "path": "src/lite_motor_controller/lite_controller",   "revision": "v0.1.0-rc8", "note": "预编译 liblite_controller.so" },
-    { "name": "lite_bridge",       "path": "src/lite_motor_controller/lite_bridge",       "revision": "v0.1.0-rc8" },
-    { "name": "lite_description",  "path": "src/lite_motor_controller/lite_description",  "revision": "v0.1.0-rc8" },
-    { "name": "lite_calibration",  "path": "src/lite_motor_controller/lite_calibration",  "revision": "v0.1.0-rc8" },
-    { "name": "lite_bringup",      "path": "src/lite_motor_controller/lite_bringup",      "revision": "v0.1.0-rc8" },
-    { "name": "move_msgs",         "path": "src/lite_move_controller/move_msgs",          "revision": "v0.1.0-rc8" },
-    { "name": "lite_ik_node",      "path": "src/lite_move_controller/lite_ik_node",       "revision": "v0.1.0-rc8", "note": "预编译 IK 运行库" },
-    { "name": "lite_move_controller", "path": "src/lite_move_controller/lite_move_controller0", "revision": "v0.1.0-rc8", "note": "预编译 Move 运行库 + 示例脚本" },
-    { "name": "pinocchio-4.0.0",   "path": "third_party/pinocchio-4.0.0",                 "revision": "ros-jazzy-pinocchio 4.0.0-2noble.20260604.104112", "note": "ROS 快照源 2026-06-18 的 deb 解包结果，供 SONAME 兼容层使用" }
+    {
+      "name": "robstride_msgs",
+      "path": "lite_ws/src/lite_motor_controller/robstride_msgs",
+      "revision": "v0.1.0-rc9"
+    },
+    {
+      "name": "lite_driver",
+      "path": "lite_ws/src/lite_motor_controller/lite_driver",
+      "revision": "v0.1.0-rc9",
+      "note": "预编译 liblite_driver.so + 工具"
+    },
+    {
+      "name": "lite_controller",
+      "path": "lite_ws/src/lite_motor_controller/lite_controller",
+      "revision": "v0.1.0-rc9",
+      "note": "预编译 liblite_controller.so"
+    },
+    {
+      "name": "lite_bridge",
+      "path": "lite_ws/src/lite_motor_controller/lite_bridge",
+      "revision": "v0.1.0-rc9"
+    },
+    {
+      "name": "lite_description",
+      "path": "lite_ws/src/lite_motor_controller/lite_description",
+      "revision": "v0.1.0-rc9"
+    },
+    {
+      "name": "lite_calibration",
+      "path": "lite_ws/src/lite_motor_controller/lite_calibration",
+      "revision": "v0.1.0-rc9"
+    },
+    {
+      "name": "lite_bringup",
+      "path": "lite_ws/src/lite_motor_controller/lite_bringup",
+      "revision": "v0.1.0-rc9"
+    },
+    {
+      "name": "move_msgs",
+      "path": "lite_ws/src/lite_move_controller/move_msgs",
+      "revision": "v0.1.0-rc9"
+    },
+    {
+      "name": "lite_ik_node",
+      "path": "lite_ws/src/lite_move_controller/lite_ik_node",
+      "revision": "v0.1.0-rc9",
+      "note": "预编译 IK 运行库"
+    },
+    {
+      "name": "lite_move_controller",
+      "path": "lite_ws/src/lite_move_controller/lite_move_controller",
+      "revision": "v0.1.0-rc9",
+      "note": "预编译 Move 运行库 + 示例脚本"
+    },
+    {
+      "name": "lite_mcp_server",
+      "path": "lite_ws/src/lite_mcp_server",
+      "revision": "v0.1.0-rc9"
+    },
+    {
+      "name": "lite_moveit2",
+      "path": "lite_ws/src/lite_moveit2",
+      "revision": "v0.1.0-rc9",
+      "note": "MoveIt 2 配置包"
+    },
+    {
+      "name": "lite_vision_ros2",
+      "path": "lite_ws/src/lite_vision_ros2",
+      "revision": "v0.1.0-rc9",
+      "note": "含 usb_cam / lite_frame_service / lite_realsense / lite_vision_interfaces"
+    },
+    {
+      "name": "pinocchio-4.0.0",
+      "path": "third_party/pinocchio-4.0.0",
+      "revision": "ros-jazzy-pinocchio 4.0.0-2noble.20260604.104112",
+      "note": "ROS 快照源 2026-06-18 的 deb 解包结果，供 SONAME 兼容层使用"
+    }
   ],
   "contains_submodules": false,
   "complete": true,
   "excluded": [
-    { "path": "build/", "reason": "colcon 构建产物，每台机器本地生成" },
-    { "path": "install/", "reason": "colcon 安装产物，每台机器本地生成" },
-    { "path": "log/", "reason": "构建日志" },
-    { "path": "roslog/", "reason": "ROS 运行日志（ROS_HOME）" },
-    { "path": "tools/domain.env", "reason": "本机 DDS 组号，由 ./tools/select_domain.sh 生成" }
+    {
+      "path": "lite_ws/build/",
+      "reason": "colcon 构建产物，每台机器本地生成"
+    },
+    {
+      "path": "lite_ws/install/",
+      "reason": "colcon 安装产物，每台机器本地生成"
+    },
+    {
+      "path": "lite_ws/log/",
+      "reason": "构建日志"
+    },
+    {
+      "path": "lite_ws/roslog/",
+      "reason": "ROS 运行日志（ROS_HOME）"
+    },
+    {
+      "path": "lite_ws/skills/",
+      "reason": "dsh/agent 的标定与抓取 skill，由 tools/install-dsh.sh 从 GitHub 安装"
+    },
+    {
+      "path": "tools/domain.env",
+      "reason": "本机 DDS 组号，由 ./tools/select_domain.sh 生成"
+    }
   ],
-  "notes": "展平快照。预编译库链接 libpinocchio_*.so.4.0.0，third_party 随包交付并由 tools/setup_pinocchio_compat.sh 软链进 install/，不降级系统 ros-jazzy-pinocchio。"
+  "notes": "展平快照（16 个 ROS 2 包）。预编译库中 lite_controller 链接系统 pinocchio 4.1.0，move_controller 运行库链接 libpinocchio_*.so.4.0.0；third_party 随包交付并由 tools/setup_pinocchio_compat.sh 软链进 install/，不降级系统 ros-jazzy-pinocchio。"
 }

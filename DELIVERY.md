@@ -5,7 +5,7 @@ Ubuntu 24.04 x86-64 + ROS 2 Jazzy。
 
 ## 这是什么
 
-- **可构建的交付快照**：`lite_ws/src/` 下 10 个 ROS 2 包原样保留（含预编译库与网格），
+- **可构建的交付快照**：`lite_ws/src/` 下 16 个 ROS 2 包原样保留（含预编译库与网格），
   `tools/` 下是安装/自检/构建/清理脚本。
 - 每个版本是**一条提交的展平快照**：不含开发历史、不含 submodule。
 - **随包携带 `third_party/pinocchio-4.0.0`**：预编译库链接的是 `libpinocchio_*.so.4.0.0`，
@@ -34,6 +34,7 @@ source tools/env.sh                 # 之后每个新终端都只要这一句
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v0.1.0-rc9 | 2026-12-09 | 来自 `move_dsh_update_1209` 分支：`lite_move_controller` 整包替换（tf2 目标适配器回归、新夹爪接口）；标定更新为 12-09 实机版；`install-dsh.sh` 增加标定/抓取 skill 安装（`lite_ws/skills/`）；新增 `cleanup_ros_processes.sh --all`、`wait_stack_ready.sh`；内置标定 skill 目录移除 |
 | v0.1.0-rc8 | 2026-12-07 | 结构变更：ROS 工作区移入 `lite_ws/`；新增 6 个包（mcp_server / moveit2 / vision×4），共 16 个包 |
 | v0.1.0-rc7 | 2026-12-04 | 来自 `lite_motor_controller-feat-lite-description-20261204` 分支：新增相机/腕部/指爪 flex 网格，修复 `world_root` 底座（RViz 中架子消失） |
 | v0.1.0-rc6 | 2026-12-04 | `install_deps.sh --preflight` 只读预检；新增相机栈与 MoveIt 组件依赖；附带 `tools/install-dsh.sh` 并在 README 加 dsh 附录 |
