@@ -34,6 +34,7 @@ source tools/env.sh                 # 之后每个新终端都只要这一句
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v0.1.0-rc20 | 2026-12-09 | 恢复仓库根 `.dsh/skills`：作为指向 `lite_ws/.dsh/skills` 的软链随包分发（DSH 项目级路径，解包即识别；内容仍只存一份）；`install-dsh.sh` 缺软链时会补建 |
 | v0.1.0-rc19 | 2026-12-09 | 系统源/ROS 源/dsh 源写死中科大：`install_deps.sh` 自动备份并写入 `ubuntu.sources`（`--preflight` 只读）；删除 `set_apt_source.sh` 与手动换源步骤；`install-dsh.sh` 默认中科大 node/npm（不可用时回退）；README 精简 |
 | v0.1.0-rc18 | 2026-12-09 | 删除系统源自动测速（`switch_apt_source.sh`）；改为固定中科大源：新增 `tools/set_apt_source.sh`（备份 `ubuntu.sources.bak` 后写入固定内容），`install_deps.sh` 不再改动系统源 |
 | v0.1.0-rc17 | 2026-12-09 | 修复 `lite_controller` 在**全新解包**时构建失败：`install(DIRECTORY config launch ...)` 遇到空/不存在的 `launch/` 会报 `file INSTALL cannot find .../launch`；改为 `OPTIONAL` |

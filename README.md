@@ -8,6 +8,9 @@
 `/etc/apt/sources.list.d/ubuntu.sources` 备份为 `.bak` 并写入中科大源，已是中科大则跳过；
 `--preflight` 只读，只报告当前源。
 
+标定/抓取 skill 随包在 `lite_ws/.dsh/skills/`，仓库根的 `.dsh/skills` 是指向它的软链，
+DSH 打开本目录即可识别；需要用户级再用 `./tools/install-dsh.sh --skills-dir ~/.dsh/skills`。
+
 > 工作区请放在纯 ASCII 路径（如 `~/lite_ws`），中文目录会让 rosidl 构建失败；
 > `tools/build.sh` 会在构建前直接拦住并提示。
 
