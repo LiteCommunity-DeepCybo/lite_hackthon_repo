@@ -17,7 +17,7 @@
 #   ./install-dsh.sh --verify-web        # 额外做一次 web 服务冒烟测试
 #   ./install-dsh.sh --dry-run           # 只打印将要执行的命令
 #   ./install-dsh.sh --no-skills         # 不安装标定/抓取 skill
-#   ./install-dsh.sh --skills-dir DIR    # 指定 skill 安装目录（默认 <项目根>/.dsh/skills）
+#   ./install-dsh.sh --skills-dir DIR    # 把 skill 复制到 DIR（如 ~/.dsh/skills）
 #
 # 退出码：0 成功 / 1 失败
 
@@ -351,8 +351,10 @@ verify() {
 }
 
 # ------------------------------------------------------------------ 5. skills
-# 随包 skill 放在 lite_ws/.dsh/skills；DSH 的项目级扫描路径是 <仓库根>/.dsh/skills
-# （见 dsh-skill-filesystem 的 roots()），所以这里复制过去。
+# 随包 skill 在 lite_ws/.dsh/skills（入库）；DSH 的项目级扫描路径是 <项目根>/.dsh/skills。
+# 这里**不再默认复制**（避免在仓库根留下忽略目录）：
+#   · 需要 DSH 直接识别 → 用 --skills-dir <项目根>/.dsh/skills 复制，或自行软链；
+#   · 机器级共享 → --skills-dir ~/.dsh/skills。
 find_project_root() {
   local d
   for d in "$SCRIPT_DIR/.." "$PWD"; do
@@ -367,39 +369,47 @@ find_project_root() {
 }
 
 install_skills() {
-  step "5/5 安装标定/抓取 skill 到 .dsh/skills"
+  step "5/5 标定/抓取 skill"
   if [ "$SKIP_SKILLS" = 1 ]; then
     log "已按 --no-skills 跳过"
     return 0
   fi
 
-  local project src dest
+  local project src
   if ! project="$(find_project_root)"; then
     warn "找不到项目根（脚本不在仓库 tools/ 下）"
     return 0
   fi
   src="$project/lite_ws/.dsh/skills"
-  dest="${SKILLS_DIR:-$project/.dsh/skills}"
 
   if [ ! -d "$src" ]; then
     warn "找不到随包 skill 目录：$src"
     return 0
   fi
 
-  log "来源目录 : $src"
-  log "目标目录 : $dest"
-  [ "$DRY" = 1 ] || mkdir -p "$dest"
+  local names
+  names="$(find "$src" -maxdepth 1 -mindepth 1 -type d -printf '%f\n' 2>/dev/null | sort | tr '\n' ' ')"
+  log "随包 skill : $src"
+  log "内容       : ${names:-（空）}"
 
+  if [ -z "$SKILLS_DIR" ]; then
+    log "未指定 --skills-dir：不复制（DSH 读取 <项目根>/.dsh/skills）"
+    log "需要 DSH 识别时：--skills-dir \"$project/.dsh/skills\" 或 --skills-dir ~/.dsh/skills"
+    return 0
+  fi
+
+  log "复制到     : $SKILLS_DIR"
+  [ "$DRY" = 1 ] || mkdir -p "$SKILLS_DIR"
   local d name
   for d in "$src"/*/; do
     [ -d "$d" ] || continue
     name="$(basename "${d%/}")"
     if [ "$DRY" = 1 ]; then
-      log "[dry-run] cp -a ${d%/} $dest/$name"
+      log "[dry-run] cp -a ${d%/} $SKILLS_DIR/$name"
       continue
     fi
-    rm -rf "$dest/$name"
-    cp -a "${d%/}" "$dest/$name" && ok "$name -> $dest/$name" \
+    rm -rf "$SKILLS_DIR/$name"
+    cp -a "${d%/}" "$SKILLS_DIR/$name" && ok "$name -> $SKILLS_DIR/$name" \
       || warn "复制 $name 失败"
   done
 }

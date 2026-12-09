@@ -52,22 +52,6 @@ source tools/env.sh          # 当前终端立即生效（新终端不用再敲�
 之后执行）。之后新开任何终端都自动生效，**不需要再输入 `source tools/env.sh`**；
 只有当前已开着的终端要补一句 `source ~/.bashrc`（或 `source tools/env.sh`）：
 
-```bash
-./tools/install_env.sh        # 往 ~/.bashrc 写一段带标记的配置
-```
-
-它会追加一段（幂等、可撤销）：
-
-```bash
-# >>> lite_ws env (tools/install_env.sh) >>>
-if [ -f "<仓库>/tools/env.sh" ]; then
-  . "<仓库>/tools/env.sh" >/dev/null 2>&1 || true
-fi
-# <<< lite_ws env <<<
-```
-
-`./tools/install_env.sh --remove` 可撤销；不想改 shell 配置的，仍可每个终端手动
-`source tools/env.sh`。
 
 
 
@@ -76,14 +60,12 @@ fi
 以下三个命令分别在三个已 `source tools/env.sh` 的终端执行。第一条显式选择模拟硬件和双臂 16 轴（含夹爪）模式。
 
 ```bash
-source tools/env.sh
 ros2 launch lite_bringup lite_bringup.launch.py use_fake_hardware:=true start_rviz:=true mode:=arms_grippers controller:=modes control_mode:=mit source_names:=lite_move_controller
 ```
 
 底层启动需要数秒。在第二个终端运行启动 Move。此时 Move 可以通过原有切换流程申请 TRACKING。
 
 ```bash
-source tools/env.sh
 ros2 launch lite_move_controller move_controller.launch.py \
   mode:=regular joint_mode:=arms_grippers task_target_format:=tf2
 ```
@@ -93,7 +75,6 @@ ros2 launch lite_move_controller move_controller.launch.py \
 `--joint-states-topic` 可改实测来源。
 
 ```bash
-source tools/env.sh
 ros2 run lite_move_controller run_circle_square.py --enable-gripper --duration 45 --stats-file /tmp/lite-circle-square.csv
 ```
 
@@ -152,7 +133,6 @@ sudo tools/can_up.sh apply      # 真正拉起（需要 root），拉起后自�
 **终端 1** —— 起硬件栈（不使能电机，人可以自由扳动关节）：
 
 ```bash
-source tools/env.sh
 ros2 launch lite_calibration calibrate.launch.py
 # 装了夹爪（16 关节）用默认值即可；没装夹爪必须显式指定：
 # ros2 launch lite_calibration calibrate.launch.py mode:=arms
@@ -161,7 +141,6 @@ ros2 launch lite_calibration calibrate.launch.py
 **终端 2** —— 跑标定器，按屏幕提示把每个关节**慢速扳过完整行程**（到两端机械限位）：
 
 ```bash
-source tools/env.sh
 ros2 run lite_calibration calibrate \
     --output lite_ws/src/lite_motor_controller/lite_calibration/config/calibration.yaml --zero
 ```
@@ -172,7 +151,6 @@ ros2 run lite_calibration calibrate \
 #### 终端 1：底层
 
 ```bash
-source tools/env.sh
 ros2 launch lite_bringup lite_bringup.launch.py \
   use_fake_hardware:=false mode:=arms_grippers \
   can_interface_left:=can0 can_interface_right:=can1 \
@@ -197,7 +175,6 @@ ros2 service call /controller_manager/list_controllers \
 #### 终端 2：Move
 
 ```bash
-source tools/env.sh
 ros2 launch lite_move_controller move_controller.launch.py \
   mode:=regular joint_mode:=arms_grippers task_target_format:=tf2
 ```
@@ -214,7 +191,6 @@ spawner 以 `--inactive` 异步加载，实测晚 1~3 秒；这之前起 Move �
 #### 终端 3：确认就绪，先短跑再正式跑
 
 ```bash
-source tools/env.sh
 ros2 topic echo /lite_move_controller/status --once
 ```
 
@@ -229,7 +205,6 @@ ros2 run lite_move_controller run_circle_square.py \
 没问题再跑正式的 45 秒：
 
 ```bash
-source tools/env.sh
 ros2 run lite_move_controller run_circle_square.py \
   --enable-gripper --duration 45 --speed 0.08 \
   --stats-file /tmp/lite-circle-square.csv

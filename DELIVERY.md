@@ -34,11 +34,7 @@ source tools/env.sh                 # 之后每个新终端都只要这一句
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
-| v0.1.0-rc15 | 2026-12-09 | skill 回到 `lite_ws/.dsh/skills/`（随包目录）；`install-dsh.sh`复制到 `<仓库根>/.dsh/skills`（DSH 实际扫描路径）；`.gitignore` 恢复 `/.dsh/` |
-| v0.1.0-rc14 | 2026-12-09 | skill 放到仓库根 `.dsh/skills/`（DSH 项目级扫描路径，随包即用）；`.gitignore` 改为 `/.dsh/*` + `!/.dsh/skills/`；`install-dsh.sh` 第 5 步改为"检查就位"，`--skills-dir` 仅用于额外复制一份 |
-| v0.1.0-rc13 | 2026-12-09 | skill 目录改为 `lite_ws/.dsh/skill/`（与仓库根 .dsh/skills 的运行时布局区分；`.gitignore` 只忽略仓库根 `/.dsh/`，随包目录仍入库） |
-| v0.1.0-rc12 | 2026-12-09 | skill 目录改为 `lite_ws/.skills/`（隐藏目录，与 fs 工具/编辑器默认视图区分）；新增 `tools/switch_apt_source.sh`：系统 apt 源自动测速选最快镜像，`install_deps.sh` 默认调用（`--no-mirror` 跳过）；`tools/install_env.sh` 写进 `~/.bashrc` 后新终端自动生效 |
-| v0.1.0-rc11 | 2026-12-09 | 标定/抓取 skill 随包分发（`lite_ws/skills/`，`install-dsh.sh` 复制到 `.dsh/skills`，不再联网克隆）；ROS apt 源默认改中科大镜像；新增 `tools/install_env.sh`（写进 ~/.bashrc，新终端自动 source） |
+| v0.1.0-rc16（待发布） | 2026-12-09 | skill 放 `lite_ws/.dsh/skills/`（随包）；`install-dsh.sh` 默认不再向仓库根复制，`--skills-dir` 按需复制；其余同 rc12 的系统源测速 / install_env |
 | v0.1.0-rc10 | 2026-12-09 | 修正 `install-dsh.sh` 的 skill 安装路径：改为 DSH 真正读取的 `<仓库根>/.dsh/skills`（之前误装到 `lite_ws/skills`，DSH 不识别）；标签/清单同步 |
 | v0.1.0-rc9 | 2026-12-09 | 来自 `move_dsh_update_1209` 分支：`lite_move_controller` 整包替换（tf2 目标适配器回归、新夹爪接口）；标定更新为 12-09 实机版；`install-dsh.sh` 增加标定/抓取 skill 安装（`lite_ws/skills/`）；新增 `cleanup_ros_processes.sh --all`、`wait_stack_ready.sh`；内置标定 skill 目录移除 |
 | v0.1.0-rc8 | 2026-12-07 | 结构变更：ROS 工作区移入 `lite_ws/`；新增 6 个包（mcp_server / moveit2 / vision×4），共 16 个包 |
