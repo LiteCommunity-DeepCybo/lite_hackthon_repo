@@ -10,6 +10,17 @@ noble 有二进制包）。如果还没装，第一条命令加 `--install-ros` 
 
 社区包声明了本轮使用的 pick_ik 和 MoveIt KDL 插件依赖，便于复现同一套求解器。
 
+**系统源会自动测速**：`install_deps.sh` 正式安装前会跑一次
+`tools/switch_apt_source.sh --apply`，对中科大 / 清华 / 阿里云 / 华为云 / 官方五个镜像各测一次
+下载速度，选最快的写进 `/etc/apt/sources.list.d/ubuntu.sources`（写前备份为
+`ubuntu.sources.bak.<时间戳>`）。不想动系统源就加 `--no-mirror`；也可以单独执行：
+
+```bash
+./tools/switch_apt_source.sh          # 只测速、只打印（默认不改文件）
+sudo ./tools/switch_apt_source.sh --apply        # 测速并替换系统源
+sudo ./tools/switch_apt_source.sh --apply --ros  # 顺带把 ROS 源也换成同一镜像
+```
+
 ROS 的 apt 源默认用**中科大镜像**（`https://mirrors.ustc.edu.cn/ros2/ubuntu`），换源可设 `ROS_MIRROR`（例如 TUNA 或官方源）。
 
 ```bash
@@ -37,7 +48,9 @@ source tools/env.sh          # 当前终端立即生效（新终端不用再敲�
 `./tools/select_domain.sh` 只需跑一次，结果写进 `tools/domain.env`（后面所有终端自动读）。
 同组所有人用同一个域号；本组另有约定时也可以直接输入任意 0~101 的域号。
 
-之后**新终端不需要再手动 source** —— 跑一次：
+**`./tools/install_env.sh` 只跑一次**（建议就在上面安装流程的第 7 步、`select_domain.sh`
+之后执行）。之后新开任何终端都自动生效，**不需要再输入 `source tools/env.sh`**；
+只有当前已开着的终端要补一句 `source ~/.bashrc`（或 `source tools/env.sh`）：
 
 ```bash
 ./tools/install_env.sh        # 往 ~/.bashrc 写一段带标记的配置
@@ -279,7 +292,7 @@ chmod +x tools/install-dsh.sh
 脚本依次做：装 apt 依赖（`curl` / `ca-certificates` / `gnupg` / `build-essential` /
 `python3` / `bubblewrap`）→ 准备 Node ≥ 24.9（系统级走 NodeSource，用户级走官方 tarball）→
 `npm install -g @deepseek-ai/dsh` → 验证 `dsh --version` 和 `--help` → **把随包的标定/抓取
-两个 skill（`lite_ws/skills/`）复制到 `<仓库根>/.dsh/skills/`**（DSH 的项目级 skill 目录）。
+两个 skill（`lite_ws/.skills/`）复制到 `<仓库根>/.dsh/skills/`**（DSH 的项目级 skill 目录）。
 想顺带做一次 Web 冒烟测试，加 `--verify-web`。
 
 skill 随包分发，**不需要联网克隆**，也不要求 gh 登录；不想装 skill 就加 `--no-skills`，
