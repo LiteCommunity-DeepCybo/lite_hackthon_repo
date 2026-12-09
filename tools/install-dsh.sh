@@ -32,8 +32,10 @@ DSH_VERSION="latest"
 NODE_MIN="24.9.0"
 NODE_VERSION="24.23.0"                       # 仅用户级安装用（系统级走 NodeSource 的 24.x）
 NODE_SHA256="2fc22187ff0f84142061112bb34fa8e1f5161172f0735b8aa98ba45917fa2369"
-NODE_MIRROR="https://nodejs.org/dist"
-REGISTRY=""
+NODE_MIRROR="https://mirrors.ustc.edu.cn/node"           # 中科大（默认）
+NODE_MIRROR_FALLBACK="https://npmmirror.com/mirrors/node" # 中科大不可用时回退
+REGISTRY="https://npmreg.proxy.ustclug.org/"        # 中科大 npm 代理（默认）
+REGISTRY_FALLBACK="https://registry.npmmirror.com"
 MODE="system"
 SUDO_PW="${DSH_SUDO_PASSWORD:-}"
 VERIFY_WEB=0
@@ -69,8 +71,8 @@ usage() {
   --user                     用户级安装到 ~/.local（无需 sudo）
   --version <ver>            dsh 版本，默认 latest
   --node <ver>               用户级安装使用的 Node 版本，默认 24.23.0
-  --registry <url>           npm registry，国内建议 https://registry.npmmirror.com
-  --node-mirror <url>        Node tarball 镜像，默认 https://nodejs.org/dist
+  --registry <url>           npm registry（默认中科大 https://npmreg.proxy.ustclug.org/）
+  --node-mirror <url>        Node tarball 镜像（默认中科大 https://mirrors.ustc.edu.cn/node）
   --sudo-password <pwd>      sudo 密码（非交互环境用；也可用环境变量 DSH_SUDO_PASSWORD）
   --verify-web               安装后启动一次 dsh web 做冒烟测试
   --port <n>                 --verify-web 使用的端口，默认 3080
@@ -242,7 +244,21 @@ install_node_user() {
   log "下载 ${pkg}.tar.xz"
   local -a cf=(-fL --retry 3)
   if [ -t 1 ]; then cf+=(--progress-bar); else cf+=(-sS); fi
-  run curl "${cf[@]}" -o "${pkg}.tar.xz" "${NODE_MIRROR}/v${NODE_VERSION}/${pkg}.tar.xz"
+  local -a mirrors=("$NODE_MIRROR")
+  [ "$NODE_MIRROR" != "$NODE_MIRROR_FALLBACK" ] && mirrors+=("$NODE_MIRROR_FALLBACK" "https://nodejs.org/dist")
+  local m ok_dl=0
+  for m in "${mirrors[@]}"; do
+    log "  尝试：$m"
+    if [ "$DRY" = 1 ]; then
+      log "[dry-run] curl ${cf[*]} -o ${pkg}.tar.xz ${m}/v${NODE_VERSION}/${pkg}.tar.xz"
+      ok_dl=1; break
+    fi
+    if curl "${cf[@]}" -o "${pkg}.tar.xz" "${m}/v${NODE_VERSION}/${pkg}.tar.xz"; then
+      ok_dl=1; NODE_MIRROR="$m"; break
+    fi
+    warn "  $m 不可用，换下一个"
+  done
+  [ "$ok_dl" = 1 ] || die "Node 下载失败（中科大 / npmmirror / 官方 都不可用）"
 
   if [ "$arch" = "x64" ] && [ "$NODE_VERSION" = "24.23.0" ]; then
     if [ "$DRY" != 1 ]; then
@@ -284,6 +300,17 @@ install_dsh() {
     as_root "${npm_cmd[@]}" || rc=$?
   else
     run "${npm_cmd[@]}" || rc=$?
+  fi
+
+  if [ "$rc" -ne 0 ] && [[ " ${flags[*]} " == *" --registry="* ]]; then
+    # registry 不可用（如中科大 npm 代理连不上）→ 换 npmmirror 重试
+    warn "registry 安装失败，回退 $REGISTRY_FALLBACK 重试"
+    local -a retry_r=()
+    for f in "${flags[@]}"; do [[ "$f" == --registry=* ]] || retry_r+=("$f"); done
+    retry_r+=(--registry="$REGISTRY_FALLBACK")
+    local -a cmd_r=(npm install -g "$spec" "${retry_r[@]}" "${allow[@]}")
+    rc=0
+    if [ "$MODE" = "system" ]; then as_root "${cmd_r[@]}" || rc=$?; else run "${cmd_r[@]}" || rc=$?; fi
   fi
 
   if [ "$rc" -ne 0 ]; then

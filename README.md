@@ -10,8 +10,11 @@ noble 有二进制包）。如果还没装，第一条命令加 `--install-ros` 
 
 社区包声明了本轮使用的 pick_ik 和 MoveIt KDL 插件依赖，便于复现同一套求解器。
 
-**系统源固定用中科大，不再自动测速/换源。** 本包假定系统 apt 源已经是下面这份
-`/etc/apt/sources.list.d/ubuntu.sources`（`install_deps.sh` 不会再改动它）：
+**系统源固定用中科大，脚本自动写入，不需要额外步骤。** `install_deps.sh` 在正式安装
+（含 `--install-ros`）开始时检查 `/etc/apt/sources.list.d/ubuntu.sources`：
+
+- 已经是中科大 → 跳过；
+- 不是 → 备份为 `ubuntu.sources.bak`，写入固定内容后 `apt-get update`：
 
 ```
 Types: deb
@@ -21,13 +24,7 @@ Components: main restricted universe multiverse
 Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
 ```
 
-需要重新写入（会先备份到 `ubuntu.sources.bak`）：
-
-```bash
-./tools/set_apt_source.sh               # 只看将要写入的内容
-sudo ./tools/set_apt_source.sh --apply  # 备份 + 写入 + apt-get update
-sudo ./tools/set_apt_source.sh --apply --ros   # 顺带把 ROS 源也写成中科大
-```
+`--preflight` 是只读的，只报告当前源是不是中科大，不改系统。
 
 ROS 的 apt 源默认用**中科大镜像**（`https://mirrors.ustc.edu.cn/ros2/ubuntu`），换源可设 `ROS_MIRROR`（例如 TUNA 或官方源）。
 

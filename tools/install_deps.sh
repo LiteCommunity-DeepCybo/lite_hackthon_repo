@@ -55,6 +55,9 @@ SKIP_CHECKSUM=0
 INSTALL_ROS=0
 PREFLIGHT=0
 ROS_MIRROR="${ROS_MIRROR:-https://mirrors.ustc.edu.cn/ros2/ubuntu}"   # 中科大镜像（原 TUNA）
+APT_SOURCES="${APT_SOURCES:-/etc/apt/sources.list.d/ubuntu.sources}"   # 可用环境变量覆盖（测试/非常规安装）
+UBUNTU_MIRROR="${UBUNTU_MIRROR:-http://mirrors.ustc.edu.cn/ubuntu/}"  # 系统源固定中科大
+UBUNTU_SUITES="noble noble-updates noble-security"
 
 usage() {
   awk 'NR == 1 { next } /^[^#]/ { exit } !/^# =+$/ { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"
@@ -187,6 +190,7 @@ preflight() {
     info "路径    : $WORKSPACE（纯 ASCII）"
   fi
   info "locale  : $(locale 2>/dev/null | awk -F= '/^LANG=/{print $2; exit}')"
+  show_apt_source
 
   # --- ROS / rosdep / 权限 ---
   if [[ -f "$ROS_SETUP" ]]; then
@@ -387,6 +391,42 @@ ensure_rosdep() {
 }
 
 # ---------------------------------------------------------------------------
+# 系统 apt 源：固定中科大（不测速、不切换）
+# ---------------------------------------------------------------------------
+apt_source_is_ustc() {
+  [[ -f "$APT_SOURCES" ]] && grep -q 'mirrors.ustc.edu.cn/ubuntu' "$APT_SOURCES"
+}
+
+show_apt_source() {
+  if apt_source_is_ustc; then
+    info "apt 源  : 中科大（$APT_SOURCES）"
+  else
+    warn "apt 源  : 当前不是中科大（$APT_SOURCES）—— 正式安装时会自动换成中科大"
+  fi
+}
+
+ensure_ustc_apt_source() {
+  if apt_source_is_ustc; then
+    info "apt 源  : 已是中科大，跳过"
+    return 0
+  fi
+  if (( DRY_RUN )); then
+    info "将备份 $APT_SOURCES → $APT_SOURCES.bak 并写入中科大源（dry-run 不执行）"
+    return 0
+  fi
+  [[ -f "$APT_SOURCES" ]] && $SUDO cp -a "$APT_SOURCES" "$APT_SOURCES.bak" 2>/dev/null || true
+  printf '%s\n' \
+    'Types: deb' \
+    "URIs: $UBUNTU_MIRROR" \
+    "Suites: $UBUNTU_SUITES" \
+    'Components: main restricted universe multiverse' \
+    'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \
+    | $SUDO tee "$APT_SOURCES" >/dev/null \
+    || { warn "写入 $APT_SOURCES 失败（继续使用现有源）"; return 0; }
+  info "apt 源  : 已写入中科大（备份 $APT_SOURCES.bak）"
+}
+
+# ---------------------------------------------------------------------------
 # 前置检查
 # ---------------------------------------------------------------------------
 section "前置检查"
@@ -399,6 +439,11 @@ if [[ "$(id -u)" -ne 0 ]]; then
   SUDO="sudo"
 fi
 (( DRY_RUN )) && SUDO=""
+
+if (( ! PREFLIGHT )); then
+  ensure_ustc_apt_source
+  (( DRY_RUN )) || { $SUDO apt-get update -qq || info "apt-get update 失败，稍后重试"; }
+fi
 
 if [[ ! -f "$ROS_SETUP" ]]; then
   if (( PREFLIGHT )); then
