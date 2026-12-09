@@ -54,7 +54,7 @@ DRY_RUN=0
 SKIP_CHECKSUM=0
 INSTALL_ROS=0
 PREFLIGHT=0
-ROS_MIRROR="${ROS_MIRROR:-https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu}"
+ROS_MIRROR="${ROS_MIRROR:-https://mirrors.ustc.edu.cn/ros2/ubuntu}"   # 中科大镜像（原 TUNA）
 
 usage() {
   awk 'NR == 1 { next } /^[^#]/ { exit } !/^# =+$/ { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"
@@ -105,7 +105,8 @@ ros_help() {
        sudo apt install -y ros-jazzy-desktop ros-dev-tools
        sudo rosdep init && rosdep update
 
-  换个镜像可设 ROS_MIRROR，例如 ROS_MIRROR=https://packages.ros.org/ros2/ubuntu
+  换个镜像可设 ROS_MIRROR，例如 ROS_MIRROR=https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu
+  或官方源 ROS_MIRROR=https://packages.ros.org/ros2/ubuntu
 EOM
 }
 

@@ -1,0 +1,128 @@
+{
+  "calibration": "right_arm_eye_in_hand",
+  "calibrated_at": "2026-11-11",
+  "parent_frame": "right_wrist_pitch_link",
+  "camera_frame": "right_wrist_camera_link (OpenCV optical convention: x right, y down, z forward)",
+  "board": {
+    "type": "ChArUco",
+    "squares_x": 12,
+    "squares_y": 18,
+    "square_length_m": 0.03,
+    "marker_length_m": 0.0225,
+    "dictionary": "DICT_5X5_100"
+  },
+  "camera_intrinsics_file": "camera_cal/right_wrist.yaml",
+  "method": "cv2.calibrateHandEye CALIB_HAND_EYE_PARK",
+  "poses_used": [
+    0,
+    1,
+    3,
+    5,
+    6,
+    7,
+    9,
+    10,
+    11,
+    13,
+    15,
+    17,
+    22
+  ],
+  "T_right_wrist_pitch_link_camera": [
+    [
+      -0.4820229657763987,
+      -0.13862303690822586,
+      0.8651228318004712,
+      0.06436078604703635
+    ],
+    [
+      -0.8737697948586695,
+      0.14891991179395606,
+      -0.4629786231176539,
+      -0.020339120766433023
+    ],
+    [
+      -0.06465451304250495,
+      -0.9790845282760929,
+      -0.19290744006806892,
+      -0.0007948733740405261
+    ],
+    [
+      0.0,
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "xyz_m": [
+    0.06436078604703635,
+    -0.020339120766433023,
+    -0.0007948733740405261
+  ],
+  "rpy_rad": [
+    -1.7653329353,
+    0.0646996429,
+    -2.074912345
+  ],
+  "validation": {
+    "board_position_std_m": 0.00758299274356659,
+    "board_position_max_dev_m": 0.011454384641766999,
+    "board_rotation_max_dev_deg": 1.6936831672127561,
+    "board_mean_world_xyz_m": [
+      0.1935685851984627,
+      -0.7536338622665075,
+      0.3711598373192734
+    ],
+    "note": "Residual is dominated by robot FK/mount repeatability; translation is stable to a few mm under leave-one-out, rotation is consistent across independent runs."
+  },
+  "nominal_urdf": {
+    "xyz_m": [
+      0.1542184407,
+      -0.06728357609,
+      0.02433415705
+    ],
+    "rpy_rad": [
+      -2.3562047848,
+      0.0698124228,
+      -1.9643445346
+    ]
+  },
+  "delta_vs_nominal": {
+    "xyz_m": [
+      -0.08985765465296364,
+      0.04694445532356698,
+      -0.025129030424040525
+    ],
+    "xyz_norm_m": 0.10444926115301155,
+    "rpy_deg": [
+      33.85446320943917,
+      -0.29294070984931847,
+      -6.335068885922695
+    ]
+  },
+  "applied_to_urdf": true,
+  "urdf_files": [
+    "src/lite_motor_controller/lite_description/urdf/lite.urdf.xacro",
+    "src/Lite_IK_node/config/model/lite_000_asm.urdf"
+  ],
+  "tf_verified": {
+    "frame": "right_wrist_pitch_link -> right_wrist_camera_link",
+    "translation_m": [
+      0.064,
+      -0.02,
+      -0.001
+    ],
+    "quaternion_xyzw": [
+      -0.375,
+      0.675,
+      -0.534,
+      0.344
+    ],
+    "rpy_rad": [
+      -1.765,
+      0.065,
+      -2.075
+    ],
+    "matches_calibration_matrix": true
+  }
+}

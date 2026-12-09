@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# 标定产物（只留在本机 dsh_calib_x/，不进仓库）
+dsh_calib_*/
+calib_results/
+calib_runs/
+*.bak
+*.bak.*
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+.DS_Store

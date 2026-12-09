@@ -1,0 +1,58 @@
+image_width: 640
+image_height: 480
+camera_name: right_wrist
+distortion_model: rational_polynomial
+camera_matrix:
+  rows: 3
+  cols: 3
+  data:
+  - 331.824108947617
+  - 0.0
+  - 345.4570805877557
+  - 0.0
+  - 332.0587672389897
+  - 227.1449557807692
+  - 0.0
+  - 0.0
+  - 1.0
+distortion_coefficients:
+  rows: 1
+  cols: 8
+  data:
+  - 0.15807537138920974
+  - 0.0
+  - 0.0006961805984852538
+  - 0.0013360133318005493
+  - 0.0
+  - 0.5192248793816084
+  - 0.0
+  - 0.0
+rectification_matrix:
+  rows: 3
+  cols: 3
+  data:
+  - 1.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+  - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+projection_matrix:
+  rows: 3
+  cols: 4
+  data:
+  - 331.824108947617
+  - 0.0
+  - 345.4570805877557
+  - 0.0
+  - 0.0
+  - 332.0587672389897
+  - 227.1449557807692
+  - 0.0
+  - 0.0
+  - 0.0
+  - 1.0
+  - 0.0

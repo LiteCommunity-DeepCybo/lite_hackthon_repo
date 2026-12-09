@@ -40,8 +40,6 @@ VERIFY_WEB=0
 WEB_PORT=3080
 SKIP_SKILLS=0
 SKILLS_DIR=""
-SKILL_CAM_URL="https://github.com/TeamLite-DeepCybo/lite-camera-calibration.git"
-SKILL_GRASP_URL="https://github.com/TeamLite-DeepCybo/lite-grasp.git"
 DRY=0
 FORCE=0
 LOG="/tmp/dsh-install-$(date +%Y%m%d-%H%M%S).log"
@@ -353,8 +351,8 @@ verify() {
 }
 
 # ------------------------------------------------------------------ 5. skills
-# DSH 的项目级 skill 目录是 <项目根>/.dsh/skills（见 dsh-skill-filesystem 的 roots()）
-# 项目根 = 最近的有 .git 的祖先；没有 .git 时退回"含 lite_ws 的目录"。
+# DSH 的项目级 skill 目录是 <项目根>/.dsh/skills（见 dsh-skill-filesystem 的 roots()）；
+# 项目根 = 最近的有 .git 的祖先，没有 .git 时退回"含 lite_ws 的目录"。
 find_project_root() {
   local d
   for d in "$SCRIPT_DIR/.." "$PWD"; do
@@ -369,82 +367,50 @@ find_project_root() {
 }
 
 install_skills() {
-  step "5/5 安装标定/抓取 skill 到工作区"
+  step "5/5 安装标定/抓取 skill 到 .dsh/skills"
   if [ "$SKIP_SKILLS" = 1 ]; then
     log "已按 --no-skills 跳过"
     return 0
   fi
 
-  local dest ws
-  if [ -n "$SKILLS_DIR" ]; then
-    dest="$SKILLS_DIR"
-  elif ws="$(find_project_root)"; then
-    dest="$ws/.dsh/skills"
-  else
+  local project src dest
+  if ! project="$(find_project_root)"; then
     warn "找不到项目根（脚本不在仓库 tools/ 下，且当前目录也没有 .git / lite_ws）"
     warn "用 --skills-dir DIR 指定安装目录，或加 --no-skills 跳过"
     return 0
   fi
-  log "目标目录 : $dest"
 
-  # 私有仓库：优先用已登录的 gh，其次 GITHUB_TOKEN / GH_TOKEN，最后裸 clone
-  local use_gh=0 token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
-  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
-    use_gh=1
-    log "认证方式 : gh（已登录）"
-  elif [ -n "$token" ]; then
-    log "认证方式 : GITHUB_TOKEN"
-  else
-    warn "未登录 gh 且没有 GITHUB_TOKEN —— 这两个仓库是私有的，clone 可能失败"
+  src="$project/lite_ws/skills"
+  dest="${SKILLS_DIR:-$project/.dsh/skills}"
+
+  if [ ! -d "$src" ]; then
+    warn "找不到随包 skill 目录：$src"
+    warn "（本包的 skill 在 lite_ws/skills/ 下；如果是旧包，可用 --no-skills 跳过）"
+    return 0
   fi
 
-  if [ "$DRY" != 1 ]; then mkdir -p "$dest"; fi
+  log "来源目录 : $src"
+  log "目标目录 : $dest"
+  [ "$DRY" = 1 ] || mkdir -p "$dest"
 
-  local entry name url target owner_repo
-  for entry in "lite-camera-calibration|$SKILL_CAM_URL" "lite-grasp|$SKILL_GRASP_URL"; do
-    name="${entry%%|*}"
-    url="${entry#*|}"
-    target="$dest/$name"
-    owner_repo="TeamLite-DeepCybo/$name"
-
-    if [ -d "$target/.git" ]; then
-      log "已存在，尝试更新：$name"
-      if [ "$DRY" = 1 ]; then
-        log "[dry-run] git -C $target pull --ff-only"
-      elif git -C "$target" pull --ff-only --quiet; then
-        ok "$name 已更新"
-      else
-        warn "$name 更新失败（保留现有版本）"
-      fi
-      continue
-    fi
-
-    if [ -e "$target" ]; then
-      warn "$target 已存在且不是 git 仓库，跳过（先手动移走）"
-      continue
-    fi
-
-    log "克隆 $name <- $url"
+  local d name
+  for d in "$src"/*/; do
+    [ -d "$d" ] || continue
+    name="$(basename "${d%/}")"
     if [ "$DRY" = 1 ]; then
-      log "[dry-run] git clone --depth 1 $url $target"
+      log "[dry-run] cp -a ${d%/} $dest/$name"
       continue
     fi
-
-    if [ "$use_gh" = 1 ] && gh repo clone "$owner_repo" "$target" -- --depth 1 --quiet; then
-      ok "$name -> $target"
-    elif [ -n "$token" ] && git clone --depth 1 \
-        "https://x-access-token:${token}@github.com/${owner_repo}.git" "$target" --quiet 2>/dev/null; then
-      ok "$name -> $target"
-    elif git clone --depth 1 "$url" "$target" --quiet 2>/dev/null; then
-      ok "$name -> $target"
+    rm -rf "$dest/$name"
+    if cp -a "${d%/}" "$dest/$name"; then
+      ok "$name -> $dest/$name"
     else
-      warn "克隆 $name 失败：私有仓库需要认证 —— 先 gh auth login，或 export GITHUB_TOKEN=..."
-      rm -rf "$target" 2>/dev/null || true
+      warn "复制 $name 失败（源：${d%/}）"
     fi
   done
 
   if [ "$DRY" != 1 ] && [ -d "$dest" ]; then
-    log "当前 skills 目录："
+    log "当前 skill 目录："
     find "$dest" -maxdepth 1 -mindepth 1 -type d -printf '  %f\n' 2>/dev/null | sort || true
   fi
 }

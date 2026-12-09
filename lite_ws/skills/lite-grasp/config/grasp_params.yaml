@@ -1,0 +1,9 @@
+lite_move_controller:
+  ros__parameters:
+    joint_speed_rad_s: 0.35     # 2026-11-20：0.10 太慢→低速粘滑；与 lead 一起放宽后重测
+    max_joint_step_rad: 0.03
+    max_command_lead_rad: 0.28  # 配合 0.35 rad/s：留足跟随余量，避免目标超前被削平导致起停
+    # 2026-11-16 实验：kp 20→40、kd 1→2（在"静态目标+运控规划"的平滑指令下重测，§10）
+    default_stiffness: 40.0
+    default_damping: 2.0
+    dwell_rate_hz: 20.0

@@ -10,6 +10,8 @@ noble 有二进制包）。如果还没装，第一条命令加 `--install-ros` 
 
 社区包声明了本轮使用的 pick_ik 和 MoveIt KDL 插件依赖，便于复现同一套求解器。
 
+ROS 的 apt 源默认用**中科大镜像**（`https://mirrors.ustc.edu.cn/ros2/ubuntu`），换源可设 `ROS_MIRROR`（例如 TUNA 或官方源）。
+
 ```bash
 cd <工作区>
 ./tools/install_deps.sh --preflight     # 只读预检：先看缺什么、要下多大，不改系统
@@ -18,7 +20,8 @@ cd <工作区>
 ./tools/build.sh
 ./tools/check_build.sh
 ./tools/select_domain.sh     # 只需一次：选本组 DDS 域号（10 个组）
-source tools/env.sh          # 之后每个新终端都只要这一句
+./tools/install_env.sh       # 只需一次：写进 ~/.bashrc，之后新终端自动生效
+source tools/env.sh          # 当前终端立即生效（新终端不用再敲）
 ```
 
 
@@ -34,11 +37,24 @@ source tools/env.sh          # 之后每个新终端都只要这一句
 `./tools/select_domain.sh` 只需跑一次，结果写进 `tools/domain.env`（后面所有终端自动读）。
 同组所有人用同一个域号；本组另有约定时也可以直接输入任意 0~101 的域号。
 
-之后**每个新终端只要一句**：
+之后**新终端不需要再手动 source** —— 跑一次：
 
 ```bash
-source tools/env.sh
+./tools/install_env.sh        # 往 ~/.bashrc 写一段带标记的配置
 ```
+
+它会追加一段（幂等、可撤销）：
+
+```bash
+# >>> lite_ws env (tools/install_env.sh) >>>
+if [ -f "<仓库>/tools/env.sh" ]; then
+  . "<仓库>/tools/env.sh" >/dev/null 2>&1 || true
+fi
+# <<< lite_ws env <<<
+```
+
+`./tools/install_env.sh --remove` 可撤销；不想改 shell 配置的，仍可每个终端手动
+`source tools/env.sh`。
 
 
 
@@ -262,11 +278,12 @@ chmod +x tools/install-dsh.sh
 
 脚本依次做：装 apt 依赖（`curl` / `ca-certificates` / `gnupg` / `build-essential` /
 `python3` / `bubblewrap`）→ 准备 Node ≥ 24.9（系统级走 NodeSource，用户级走官方 tarball）→
-`npm install -g @deepseek-ai/dsh` → 验证 `dsh --version` 和 `--help` → **把标定/抓取两个
-skill 克隆到 `<仓库根>/.dsh/skills/`**。想顺带做一次 Web 冒烟测试，加 `--verify-web`。
+`npm install -g @deepseek-ai/dsh` → 验证 `dsh --version` 和 `--help` → **把随包的标定/抓取
+两个 skill（`lite_ws/skills/`）复制到 `<仓库根>/.dsh/skills/`**（DSH 的项目级 skill 目录）。
+想顺带做一次 Web 冒烟测试，加 `--verify-web`。
 
-skill 的仓库是私有的，需要先 `gh auth login`（或 `export GITHUB_TOKEN=...`）；不想装 skill
-就加 `--no-skills`，想换目录用 `--skills-dir DIR`。
+skill 随包分发，**不需要联网克隆**，也不要求 gh 登录；不想装 skill 就加 `--no-skills`，
+想换目录用 `--skills-dir DIR`。
 
 ### 打开
 

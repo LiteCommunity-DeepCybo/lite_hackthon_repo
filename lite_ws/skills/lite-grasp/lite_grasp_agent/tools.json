@@ -1,0 +1,122 @@
+{
+  "server": "lite-grasp-agent",
+  "version": "1.0.0",
+  "transport": {
+    "stdio": [
+      "ros2-shield",
+      "python3",
+      "-m",
+      "lite_grasp_agent.mcp_server"
+    ],
+    "http": [
+      "ros2-shield",
+      "python3",
+      "-m",
+      "lite_grasp_agent.mcp_server",
+      "--http",
+      "8765"
+    ]
+  },
+  "env": {
+    "PYTHONPATH": "/opt/lite_agent/src",
+    "LITE_GRASP_OUT": "/root/grasp_runs",
+    "ROS_DOMAIN_ID": "7"
+  },
+  "tools": [
+    {
+      "name": "grasp_stack_up",
+      "summary": "起整套栈（bringup+运控+相机+运动服务）",
+      "side_effect": "motion"
+    },
+    {
+      "name": "grasp_stack_status",
+      "summary": "栈状态自检（服务/关节/相机）",
+      "side_effect": "read"
+    },
+    {
+      "name": "grasp_stack_down",
+      "summary": "停掉所有栈进程",
+      "side_effect": "motion"
+    },
+    {
+      "name": "grasp_env",
+      "summary": "环境自检（运动服务/控制器/桥/夹爪）",
+      "side_effect": "read"
+    },
+    {
+      "name": "grasp_service_start",
+      "summary": "拉起唯一发布者运动服务并 enable+授权",
+      "side_effect": "motion"
+    },
+    {
+      "name": "grasp_target",
+      "summary": "头相机识别任意桌面目标（可颜色/形状/语义筛选），返回候选+可抓性",
+      "side_effect": "camera"
+    },
+    {
+      "name": "grasp_plan",
+      "summary": "pre 位姿规划 + ik_query 可达性预查",
+      "side_effect": "read"
+    },
+    {
+      "name": "grasp_move_pose",
+      "summary": "绝对位姿移动（50Hz 流式）",
+      "side_effect": "motion"
+    },
+    {
+      "name": "grasp_move_relative",
+      "summary": "世界系相对移动",
+      "side_effect": "motion"
+    },
+    {
+      "name": "grasp_move_joint",
+      "summary": "单目标关节移动（demo/预摆位）",
+      "side_effect": "motion"
+    },
+    {
+      "name": "grasp_measure_wrist",
+      "summary": "腕相机测横向偏移（双帧一致）",
+      "side_effect": "camera"
+    },
+    {
+      "name": "grasp_center",
+      "summary": "抬起-横移-落下 闭环居中",
+      "side_effect": "motion"
+    },
+    {
+      "name": "grasp_descend",
+      "summary": "受保护下探（20mm/步，残差超限即停）",
+      "side_effect": "motion"
+    },
+    {
+      "name": "grasp_gripper",
+      "summary": "开/合夹爪并按开度判断是否夹到",
+      "side_effect": "motion"
+    },
+    {
+      "name": "grasp_execute",
+      "summary": "一键完整流水线（含抬升验证）",
+      "side_effect": "motion"
+    },
+    {
+      "name": "grasp_home",
+      "summary": "回 demo，可下垂",
+      "side_effect": "motion"
+    },
+    {
+      "name": "grasp_diagnose_motion",
+      "summary": "抽搐/卸力四阶段定量自检",
+      "side_effect": "motion"
+    },
+    {
+      "name": "grasp_finger_geometry",
+      "summary": "官方网格核对指尖最低点",
+      "side_effect": "read"
+    },
+    {
+      "name": "grasp_classify",
+      "summary": "只识别不动：物体清单+语义标签（可调 dsh API，失败回退几何）+可抓性",
+      "side_effect": "camera"
+    }
+  ]
+}

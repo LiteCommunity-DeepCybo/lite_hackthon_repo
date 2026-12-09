@@ -1,0 +1,7 @@
+# D435i RGB 白平衡/工频固定（2026-12-07）
+# 现场荧光灯下自动白平衡长期收敛到 ~4600K，画面明显偏青（白盒 BGR≈173/132/118）。
+# 实测固定 6200K + 50Hz 后白盒 BGR≈144/136/140，灰地面中性。
+# 由 stack.up() 的 rs_launch.py 以 config_file 传入；不要删除。
+rgb_camera.enable_auto_white_balance: false
+rgb_camera.white_balance: 6200.0
+rgb_camera.power_line_frequency: 1
