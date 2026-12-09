@@ -4,7 +4,7 @@
 # =============================================================================
 # 覆盖范围（交付包里应该存在的全部内容）：
 #   README.md  version.json  DELIVERY.md  delivery.json  DEPENDENCIES.md  LICENSE
-#   lite_ws/src/**  .dsh/skills/**  third_party/**  tools/**
+#   lite_ws/src/**  lite_ws/.dsh/skills/**  third_party/**  tools/**
 #
 # 不覆盖（本机产物 / 每台机器不同）：
 #   build/  install/  log/  roslog/          —— colcon 与运行期产物
@@ -31,7 +31,7 @@ trap 'rm -f "$tmp"' EXIT
 
 {
   printf '%s\n' README.md version.json DELIVERY.md delivery.json DEPENDENCIES.md LICENSE
-  find lite_ws/src .dsh/skills third_party tools -type f \
+  find lite_ws/src lite_ws/.dsh/skills third_party tools -type f \
     ! -path 'tools/domain.env' \
     ! -path '*/__pycache__/*' \
     ! -path '*/.git/*' \

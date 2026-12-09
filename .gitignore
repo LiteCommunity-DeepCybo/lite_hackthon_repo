@@ -3,9 +3,8 @@ lite_ws/build/
 lite_ws/install/
 lite_ws/log/
 lite_ws/roslog/
-# dsh 运行数据（会话/缓存等）；随包的 skill 在 .dsh/skills/ 里，要入库
-/.dsh/*
-!/.dsh/skills/
+# dsh 运行数据（会话/缓存等；随包 skill 在 lite_ws/.dsh/skills，由 install-dsh 复制到根 .dsh/skills）
+/.dsh/
 # 旧版 env.sh 可能把 ROS_HOME 指到仓库根（历史残留）
 roslog/
 
