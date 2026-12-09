@@ -380,12 +380,12 @@ install_skills() {
     return 0
   fi
 
-  src="$project/lite_ws/.skills"
+  src="$project/lite_ws/.dsh/skill"
   dest="${SKILLS_DIR:-$project/.dsh/skills}"
 
   if [ ! -d "$src" ]; then
     warn "找不到随包 skill 目录：$src"
-    warn "（本包的 skill 在 lite_ws/.skills/ 下；如果是旧包，可用 --no-skills 跳过）"
+    warn "（本包的 skill 在 lite_ws/.dsh/skill/ 下；如果是旧包，可用 --no-skills 跳过）"
     return 0
   fi
 

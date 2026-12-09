@@ -285,6 +285,7 @@ MIT 指令 —— 表现为"进程都停了，手臂还带电、甚至持续抖�
 ### 安装
 
 ```bash
+cd <工作区>
 chmod +x tools/install-dsh.sh
 ./tools/install-dsh.sh                     # 系统级，需要 sudo（推荐）
 ```
@@ -292,7 +293,7 @@ chmod +x tools/install-dsh.sh
 脚本依次做：装 apt 依赖（`curl` / `ca-certificates` / `gnupg` / `build-essential` /
 `python3` / `bubblewrap`）→ 准备 Node ≥ 24.9（系统级走 NodeSource，用户级走官方 tarball）→
 `npm install -g @deepseek-ai/dsh` → 验证 `dsh --version` 和 `--help` → **把随包的标定/抓取
-两个 skill（`lite_ws/.skills/`）复制到 `<仓库根>/.dsh/skills/`**（DSH 的项目级 skill 目录）。
+两个 skill（`lite_ws/.dsh/skill/`）复制到 `<仓库根>/.dsh/skills/`**（DSH 的项目级 skill 目录）。
 想顺带做一次 Web 冒烟测试，加 `--verify-web`。
 
 skill 随包分发，**不需要联网克隆**，也不要求 gh 登录；不想装 skill 就加 `--no-skills`，

@@ -3,8 +3,8 @@ lite_ws/build/
 lite_ws/install/
 lite_ws/log/
 lite_ws/roslog/
-# dsh 运行数据与 skill（由 tools/install-dsh.sh 从 GitHub 克隆到 .dsh/skills，不入库）
-.dsh/
+# dsh 运行数据与 skill（install-dsh.sh 会复制到仓库根 .dsh/skills；只忽略根目录这一份）
+/.dsh/
 # 旧版 env.sh 可能把 ROS_HOME 指到仓库根（历史残留）
 roslog/
 
