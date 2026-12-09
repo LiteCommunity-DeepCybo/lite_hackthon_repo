@@ -4,16 +4,9 @@
 
 ## 安装
 
-**系统源固定为中科大**：`install_deps.sh` 正式安装时会把
-`/etc/apt/sources.list.d/ubuntu.sources` 备份为 `.bak` 并写入中科大源，已是中科大则跳过；
-`--preflight` 只读，只报告当前源。
+**系统源固定为中科大**
+> 工作区请放在纯 ASCII 路径，中文目录会让 rosidl 构建失败；
 
-标定/抓取 skill 随包在 `lite_ws/.dsh/skills/`（含 `lite-camera-calibration`、`lite-grasp`）。
-DSH 的项目级路径是 `<仓库根>/.dsh/skills`，需要时复制过去：
-`./tools/install-dsh.sh --skills-dir "<仓库根>/.dsh/skills"`（或 `--skills-dir ~/.dsh/skills`）。
-
-> 工作区请放在纯 ASCII 路径（如 `~/lite_ws`），中文目录会让 rosidl 构建失败；
-> `tools/build.sh` 会在构建前直接拦住并提示。
 
 ```bash
 cd <工作区>
@@ -22,8 +15,7 @@ cd <工作区>
 ./tools/check_deps.sh
 ./tools/build.sh
 ./tools/check_build.sh
-./tools/select_domain.sh     # 只需一次：选本组 DDS 域号（10 个组）
-./tools/install_env.sh       # 只需一次：写进 ~/.bashrc，之后新终端自动生效
+./tools/select_domain.sh     # 只需一次：选本组 DDS 域号，并写入 ~/.bashrc（新终端自动生效）
 source tools/env.sh          # 当前终端立即生效（新终端不用再敲）
 ```
 
@@ -39,10 +31,6 @@ source tools/env.sh          # 当前终端立即生效（新终端不用再敲�
 
 `./tools/select_domain.sh` 只需跑一次，结果写进 `tools/domain.env`（后面所有终端自动读）。
 同组所有人用同一个域号；本组另有约定时也可以直接输入任意 0~101 的域号。
-
-**`./tools/install_env.sh` 只跑一次**（建议就在上面安装流程的第 7 步、`select_domain.sh`
-之后执行）。之后新开任何终端都自动生效，**不需要再输入 `source tools/env.sh`**；
-只有当前已开着的终端要补一句 `source ~/.bashrc`（或 `source tools/env.sh`）：
 
 
 
@@ -95,7 +83,6 @@ ros2 run lite_move_controller run_circle_square.py --enable-gripper --duration 4
 ### 1. 打开 CAN（每次开机 / 插拔适配器后）
 
 ```bash
-source tools/env.sh
 sudo tools/can_up.sh apply      # 真正拉起（需要 root），拉起后自动扫一遍电机
 ./tools/can_up.sh                 # 复查：接口状态 + 电机扫描
 # 只想查接口、不扫电机：tools/can_up.sh --no-scan
