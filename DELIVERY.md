@@ -34,9 +34,9 @@ source tools/env.sh                 # 之后每个新终端都只要这一句
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
-| v0.1.0-rc22 | 2026-12-09 | `install_env.sh` 合并进 `select_domain.sh`：跑一次即写 `domain.env` + `~/.bashrc`（`--no-env` / `--remove-env` 可调）；删除 `install_env.sh` |
+| v1.0.0 | 2026-12-09 | 首个正式版：内容同 rc22（`lite_ws/` 工作区、16 个 ROS 2 包、标定/抓取 skill 随包、中科大源写死、`select_domain.sh` 一并写 `~/.bashrc`） |
 
-> 历史版本（rc2–rc21）的 Release 与 tag 已下架；需要回溯时用 `git log` / `git show <commit>`，代码都在 `main` 历史里。
+> 历史版本（rc2–rc22）的 Release 与 tag 已下架；需要回溯时用 `git log` / `git show <commit>`，代码都在 `main` 历史里。
 
 ## 完整性自查
 
