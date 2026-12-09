@@ -15,6 +15,8 @@ find_package(pluginlib REQUIRED)
 find_package(controller_interface REQUIRED)
 
 install(FILES lib/liblite_controller.so DESTINATION lib)
-install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME})
+# OPTIONAL：launch/ 允许为空/不存在 —— 空目录不会进 git，git archive 出来的交付包里
+# 就没有它，install(DIRECTORY) 会报 "cannot find .../launch"。
+install(DIRECTORY config launch DESTINATION share/${PROJECT_NAME} OPTIONAL)
 pluginlib_export_plugin_description_file(controller_interface lite_controller_plugin.xml)
 ament_package()
