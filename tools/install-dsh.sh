@@ -378,10 +378,8 @@ verify() {
 }
 
 # ------------------------------------------------------------------ 5. skills
-# 随包布局：
-#   <仓库根>/.dsh/skills   -> 软链到 ../lite_ws/.dsh/skills（DSH 项目级扫描路径，随包即用）
-#   lite_ws/.dsh/skills    实际的 skill 文件（入库）
-# 因此默认什么都不用做；--skills-dir DIR 可把同一份复制到别处（例如 ~/.dsh/skills）。
+# 随包 skill 在 lite_ws/.dsh/skills（入库）。默认不向仓库根复制；
+# 需要 DSH 识别时用 --skills-dir "<仓库根>/.dsh/skills" 或 ~/.dsh/skills。
 find_project_root() {
   local d
   for d in "$SCRIPT_DIR/.." "$PWD"; do
@@ -402,50 +400,43 @@ install_skills() {
     return 0
   fi
 
-  local project src linked
+  local project src
   if ! project="$(find_project_root)"; then
     warn "找不到项目根（脚本不在仓库 tools/ 下）"
     return 0
   fi
   src="$project/lite_ws/.dsh/skills"
-  linked="$project/.dsh/skills"
+
+  if [ ! -d "$src" ]; then
+    warn "找不到随包 skill 目录：$src"
+    return 0
+  fi
 
   local names
   names="$(find "$src" -maxdepth 1 -mindepth 1 -type d -printf '%f\n' 2>/dev/null | sort | tr '\n' ' ')"
   log "随包 skill : $src"
   log "内容       : ${names:-（空）}"
 
-  if [[ -e "$linked" ]]; then
-    ok "DSH 项目级路径已就位：$linked$([ -L "$linked" ] && echo "（软链）")"
-  elif [[ -d "$src" ]]; then
-    # 包内软链丢了（例如手工复制没保留软链）→ 补一个
-    if [ "$DRY" = 1 ]; then
-      log "[dry-run] ln -sfn ../lite_ws/.dsh/skills $linked"
-    else
-      mkdir -p "$(dirname "$linked")"
-      ln -sfn ../lite_ws/.dsh/skills "$linked" && ok "已补建软链：$linked"
-    fi
-  else
-    warn "找不到随包 skill 目录：$src"
+  if [ -z "$SKILLS_DIR" ]; then
+    log "未指定 --skills-dir：不复制（DSH 读取 <项目根>/.dsh/skills）"
+    log "需要 DSH 识别时：--skills-dir \"$project/.dsh/skills\" 或 --skills-dir ~/.dsh/skills"
     return 0
   fi
 
-  if [ -n "$SKILLS_DIR" ]; then
-    log "复制到     : $SKILLS_DIR"
-    [ "$DRY" = 1 ] || mkdir -p "$SKILLS_DIR"
-    local d name
-    for d in "$src"/*/; do
-      [ -d "$d" ] || continue
-      name="$(basename "${d%/}")"
-      if [ "$DRY" = 1 ]; then
-        log "[dry-run] cp -a ${d%/} $SKILLS_DIR/$name"
-        continue
-      fi
-      rm -rf "$SKILLS_DIR/$name"
-      cp -a "${d%/}" "$SKILLS_DIR/$name" && ok "$name -> $SKILLS_DIR/$name" \
-        || warn "复制 $name 失败"
-    done
-  fi
+  log "复制到     : $SKILLS_DIR"
+  [ "$DRY" = 1 ] || mkdir -p "$SKILLS_DIR"
+  local d name
+  for d in "$src"/*/; do
+    [ -d "$d" ] || continue
+    name="$(basename "${d%/}")"
+    if [ "$DRY" = 1 ]; then
+      log "[dry-run] cp -a ${d%/} $SKILLS_DIR/$name"
+      continue
+    fi
+    rm -rf "$SKILLS_DIR/$name"
+    cp -a "${d%/}" "$SKILLS_DIR/$name" && ok "$name -> $SKILLS_DIR/$name" \
+      || warn "复制 $name 失败"
+  done
 }
 
 # ------------------------------------------------------------------ 收尾

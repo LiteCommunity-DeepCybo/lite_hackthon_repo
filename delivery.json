@@ -1,8 +1,8 @@
 {
   "product": "Lite Community 双臂开发包",
-  "delivery_version": "0.1.0-rc20",
+  "delivery_version": "0.1.0-rc21",
   "release_date": "2026-12-09",
-  "release_line": "delivery-v0.1.0-rc20",
+  "release_line": "delivery-v0.1.0-rc21",
   "target": {
     "os": "Ubuntu 24.04 x86-64",
     "ros_distribution": "jazzy",
@@ -12,78 +12,78 @@
     {
       "name": "robstride_msgs",
       "path": "lite_ws/src/lite_motor_controller/robstride_msgs",
-      "revision": "v0.1.0-rc20"
+      "revision": "v0.1.0-rc21"
     },
     {
       "name": "lite_driver",
       "path": "lite_ws/src/lite_motor_controller/lite_driver",
-      "revision": "v0.1.0-rc20",
+      "revision": "v0.1.0-rc21",
       "note": "预编译 liblite_driver.so + 工具"
     },
     {
       "name": "lite_controller",
       "path": "lite_ws/src/lite_motor_controller/lite_controller",
-      "revision": "v0.1.0-rc20",
+      "revision": "v0.1.0-rc21",
       "note": "预编译 liblite_controller.so"
     },
     {
       "name": "lite_bridge",
       "path": "lite_ws/src/lite_motor_controller/lite_bridge",
-      "revision": "v0.1.0-rc20"
+      "revision": "v0.1.0-rc21"
     },
     {
       "name": "lite_description",
       "path": "lite_ws/src/lite_motor_controller/lite_description",
-      "revision": "v0.1.0-rc20"
+      "revision": "v0.1.0-rc21"
     },
     {
       "name": "lite_calibration",
       "path": "lite_ws/src/lite_motor_controller/lite_calibration",
-      "revision": "v0.1.0-rc20"
+      "revision": "v0.1.0-rc21"
     },
     {
       "name": "lite_bringup",
       "path": "lite_ws/src/lite_motor_controller/lite_bringup",
-      "revision": "v0.1.0-rc20"
+      "revision": "v0.1.0-rc21"
     },
     {
       "name": "move_msgs",
       "path": "lite_ws/src/lite_move_controller/move_msgs",
-      "revision": "v0.1.0-rc20"
+      "revision": "v0.1.0-rc21"
     },
     {
       "name": "lite_ik_node",
       "path": "lite_ws/src/lite_move_controller/lite_ik_node",
-      "revision": "v0.1.0-rc20",
+      "revision": "v0.1.0-rc21",
       "note": "预编译 IK 运行库"
     },
     {
       "name": "lite_move_controller",
       "path": "lite_ws/src/lite_move_controller/lite_move_controller",
-      "revision": "v0.1.0-rc20",
+      "revision": "v0.1.0-rc21",
       "note": "预编译 Move 运行库 + 示例脚本"
     },
     {
       "name": "lite_mcp_server",
       "path": "lite_ws/src/lite_mcp_server",
-      "revision": "v0.1.0-rc20"
+      "revision": "v0.1.0-rc21"
     },
     {
       "name": "lite_moveit2",
       "path": "lite_ws/src/lite_moveit2",
-      "revision": "v0.1.0-rc20",
+      "revision": "v0.1.0-rc21",
       "note": "MoveIt 2 配置包"
     },
     {
       "name": "lite_vision_ros2",
       "path": "lite_ws/src/lite_vision_ros2",
-      "revision": "v0.1.0-rc20",
+      "revision": "v0.1.0-rc21",
       "note": "含 usb_cam / lite_frame_service / lite_realsense / lite_vision_interfaces"
     },
     {
       "name": "skills",
       "path": "lite_ws/.dsh/skills",
-      "revision": "v0.1.0-rc20",
+      "revision": "v0.1.0-rc21",
       "note": "标定/抓取 skill（随包，lite_ws/.dsh/skills；install-dsh --skills-dir 可复制到别处）"
     },
     {
