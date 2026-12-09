@@ -34,6 +34,7 @@ source tools/env.sh                 # 之后每个新终端都只要这一句
 
 | 版本 | 日期 | 说明 |
 |------|------|------|
+| v0.1.0-rc22 | 2026-12-09 | `install_env.sh` 合并进 `select_domain.sh`：跑一次即写 `domain.env` + `~/.bashrc`（`--no-env` / `--remove-env` 可调）；删除 `install_env.sh` |
 | v0.1.0-rc21 | 2026-12-09 | 回退 rc20 的仓库根 `.dsh/skills` 软链：根目录不需要；skill 只放 `lite_ws/.dsh/skills/`（隐藏目录，`ls` 要加 `-a`）；`install-dsh.sh --skills-dir` 按需复制 |
 | v0.1.0-rc20 | 2026-12-09 | 恢复仓库根 `.dsh/skills`：作为指向 `lite_ws/.dsh/skills` 的软链随包分发（DSH 项目级路径，解包即识别；内容仍只存一份）；`install-dsh.sh` 缺软链时会补建 |
 | v0.1.0-rc19 | 2026-12-09 | 系统源/ROS 源/dsh 源写死中科大：`install_deps.sh` 自动备份并写入 `ubuntu.sources`（`--preflight` 只读）；删除 `set_apt_source.sh` 与手动换源步骤；`install-dsh.sh` 默认中科大 node/npm（不可用时回退）；README 精简 |
