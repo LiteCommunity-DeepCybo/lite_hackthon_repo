@@ -7,6 +7,7 @@
 #   2. 装 Node.js >= 24.9.0（系统级走 NodeSource 源；用户级走官方 tarball）
 #   3. 全局安装 @deepseek-ai/dsh
 #   4. 验证 dsh --version / --help，可选起一次 web 做冒烟测试
+#   5. 把标定 / 抓取两个 skill 克隆到工作区 lite_ws/skills/（--no-skills 可跳过）
 #
 # 用法：
 #   ./install-dsh.sh                     # 系统级安装（需要 sudo），推荐
@@ -15,12 +16,15 @@
 #   ./install-dsh.sh --registry https://registry.npmmirror.com   # 换 npm 镜像
 #   ./install-dsh.sh --verify-web        # 额外做一次 web 服务冒烟测试
 #   ./install-dsh.sh --dry-run           # 只打印将要执行的命令
+#   ./install-dsh.sh --no-skills         # 不安装标定/抓取 skill
+#   ./install-dsh.sh --skills-dir DIR    # 指定 skill 安装目录（默认 <ws>/lite_ws/skills）
 #
 # 退出码：0 成功 / 1 失败
 
 set -Eeuo pipefail
 
 SCRIPT_VERSION="1.0"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # ------------------------------------------------------------------ 默认参数
 DSH_PKG="@deepseek-ai/dsh"
@@ -34,6 +38,10 @@ MODE="system"
 SUDO_PW="${DSH_SUDO_PASSWORD:-}"
 VERIFY_WEB=0
 WEB_PORT=3080
+SKIP_SKILLS=0
+SKILLS_DIR=""
+SKILL_CAM_URL="https://github.com/TeamLite-DeepCybo/lite-camera-calibration.git"
+SKILL_GRASP_URL="https://github.com/TeamLite-DeepCybo/lite-grasp.git"
 DRY=0
 FORCE=0
 LOG="/tmp/dsh-install-$(date +%Y%m%d-%H%M%S).log"
@@ -84,6 +92,8 @@ while [ $# -gt 0 ]; do
     --node-mirror)     NODE_MIRROR="${2:?--node-mirror 需要参数}"; shift ;;
     --sudo-password)   SUDO_PW="${2:?--sudo-password 需要参数}"; shift ;;
     --verify-web)      VERIFY_WEB=1 ;;
+    --no-skills)       SKIP_SKILLS=1 ;;
+    --skills-dir)      SKILLS_DIR="${2:?--skills-dir 需要参数}"; shift ;;
     --port)            WEB_PORT="${2:?--port 需要参数}"; shift ;;
     --force)           FORCE=1 ;;
     --dry-run)         DRY=1 ;;
@@ -146,7 +156,7 @@ arch_tag() {
 
 # ------------------------------------------------------------------ 1. 依赖
 install_deps() {
-  step "1/4 检查/安装系统依赖"
+  step "1/5 检查/安装系统依赖"
 
   local need c missing=()
   for c in curl tar xz sha256sum; do
@@ -186,7 +196,7 @@ install_deps() {
 
 # ------------------------------------------------------------------ 2. Node
 install_node_system() {
-  step "2/4 准备 Node.js >= $NODE_MIN（系统级）"
+  step "2/5 准备 Node.js >= $NODE_MIN（系统级）"
   if node_ok && [ "$FORCE" != 1 ]; then
     ok "已满足：node $(node_version) / npm $(npm -v 2>/dev/null || echo '?')"
     return 0
@@ -216,7 +226,7 @@ install_node_system() {
 }
 
 install_node_user() {
-  step "2/4 准备 Node.js >= $NODE_MIN（用户级，装到 ~/.local）"
+  step "2/5 准备 Node.js >= $NODE_MIN（用户级，装到 ~/.local）"
   # 用户级安装后 node/npm/dsh 都在 ~/.local/bin，先让它优先生效
   export PATH="$HOME/.local/bin:$PATH"
   if node_ok && [ "$FORCE" != 1 ] && [[ "$(command -v node)" == "$HOME/.local/bin/node" ]]; then
@@ -262,7 +272,7 @@ install_node_user() {
 
 # ------------------------------------------------------------------ 3. dsh
 install_dsh() {
-  step "3/4 安装 $DSH_PKG@$DSH_VERSION"
+  step "3/5 安装 $DSH_PKG@$DSH_VERSION"
   local spec="$DSH_PKG@$DSH_VERSION"
   local -a flags=(--engine-strict --no-fund --no-audit)
   local -a allow=(--allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,protobufjs)
@@ -306,7 +316,7 @@ install_dsh() {
 
 # ------------------------------------------------------------------ 4. 验证
 verify() {
-  step "4/4 验证"
+  step "4/5 验证"
   if [ "$DRY" = 1 ]; then log "[dry-run] dsh --version && dsh --help"; return 0; fi
 
   local ver
@@ -342,6 +352,96 @@ verify() {
   fi
 }
 
+# ------------------------------------------------------------------ 5. skills
+find_ws_root() {
+  local d
+  for d in "$SCRIPT_DIR/.." "$PWD"; do
+    if [ -n "$d" ] && [ -d "$d/lite_ws" ]; then (cd "$d" && pwd); return 0; fi
+  done
+  return 1
+}
+
+install_skills() {
+  step "5/5 安装标定/抓取 skill 到工作区"
+  if [ "$SKIP_SKILLS" = 1 ]; then
+    log "已按 --no-skills 跳过"
+    return 0
+  fi
+
+  local dest ws
+  if [ -n "$SKILLS_DIR" ]; then
+    dest="$SKILLS_DIR"
+  elif ws="$(find_ws_root)"; then
+    dest="$ws/lite_ws/skills"
+  else
+    warn "找不到含 lite_ws 的工作区（脚本不在仓库 tools/ 下，且当前目录也没有 lite_ws）"
+    warn "用 --skills-dir DIR 指定安装目录，或加 --no-skills 跳过"
+    return 0
+  fi
+  log "目标目录 : $dest"
+
+  # 私有仓库：优先用已登录的 gh，其次 GITHUB_TOKEN / GH_TOKEN，最后裸 clone
+  local use_gh=0 token="${GITHUB_TOKEN:-${GH_TOKEN:-}}"
+  if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+    use_gh=1
+    log "认证方式 : gh（已登录）"
+  elif [ -n "$token" ]; then
+    log "认证方式 : GITHUB_TOKEN"
+  else
+    warn "未登录 gh 且没有 GITHUB_TOKEN —— 这两个仓库是私有的，clone 可能失败"
+  fi
+
+  if [ "$DRY" != 1 ]; then mkdir -p "$dest"; fi
+
+  local entry name url target owner_repo
+  for entry in "lite-camera-calibration|$SKILL_CAM_URL" "lite-grasp|$SKILL_GRASP_URL"; do
+    name="${entry%%|*}"
+    url="${entry#*|}"
+    target="$dest/$name"
+    owner_repo="TeamLite-DeepCybo/$name"
+
+    if [ -d "$target/.git" ]; then
+      log "已存在，尝试更新：$name"
+      if [ "$DRY" = 1 ]; then
+        log "[dry-run] git -C $target pull --ff-only"
+      elif git -C "$target" pull --ff-only --quiet; then
+        ok "$name 已更新"
+      else
+        warn "$name 更新失败（保留现有版本）"
+      fi
+      continue
+    fi
+
+    if [ -e "$target" ]; then
+      warn "$target 已存在且不是 git 仓库，跳过（先手动移走）"
+      continue
+    fi
+
+    log "克隆 $name <- $url"
+    if [ "$DRY" = 1 ]; then
+      log "[dry-run] git clone --depth 1 $url $target"
+      continue
+    fi
+
+    if [ "$use_gh" = 1 ] && gh repo clone "$owner_repo" "$target" -- --depth 1 --quiet; then
+      ok "$name -> $target"
+    elif [ -n "$token" ] && git clone --depth 1 \
+        "https://x-access-token:${token}@github.com/${owner_repo}.git" "$target" --quiet 2>/dev/null; then
+      ok "$name -> $target"
+    elif git clone --depth 1 "$url" "$target" --quiet 2>/dev/null; then
+      ok "$name -> $target"
+    else
+      warn "克隆 $name 失败：私有仓库需要认证 —— 先 gh auth login，或 export GITHUB_TOKEN=..."
+      rm -rf "$target" 2>/dev/null || true
+    fi
+  done
+
+  if [ "$DRY" != 1 ] && [ -d "$dest" ]; then
+    log "当前 skills 目录："
+    find "$dest" -maxdepth 1 -mindepth 1 -type d -printf '  %f\n' 2>/dev/null | sort || true
+  fi
+}
+
 # ------------------------------------------------------------------ 收尾
 summary() {
   hr
@@ -355,6 +455,7 @@ summary() {
   npm       : $(npm -v 2>/dev/null || echo '?')
   dsh       : $(command -v dsh 2>/dev/null || echo '?')  $(dsh --version 2>/dev/null || echo '?')
   数据目录  : ~/.dsh/
+  skills    : $([ "$SKIP_SKILLS" = 1 ] && echo "已跳过（--no-skills）" || echo "${SKILLS_DIR:-$(find_ws_root 2>/dev/null || echo '?')/lite_ws/skills}")
 
 本次用到的 apt 依赖（可直接抄走）
   sudo apt install -y curl ca-certificates gnupg build-essential python3 bubblewrap
@@ -370,7 +471,7 @@ EOF
 main() {
   exec > >(tee -a "$LOG") 2>&1
 
-  step "0/4 环境检查"
+  step "0/5 环境检查"
   detect_os
   log "脚本版本 : v$SCRIPT_VERSION"
   log "操作系统 : $OS_PRETTY (包管理器族：$OS_FAMILY)"
@@ -387,6 +488,7 @@ main() {
   if [ "$MODE" = "system" ]; then install_node_system; else install_node_user; fi
   install_dsh
   verify
+  install_skills
   summary
 }
 

@@ -3,6 +3,8 @@ lite_ws/build/
 lite_ws/install/
 lite_ws/log/
 lite_ws/roslog/
+# dsh / agent 的 skill（由 tools/install-dsh.sh 从 GitHub 克隆，不入库）
+lite_ws/skills/
 # 旧版 env.sh 可能把 ROS_HOME 指到仓库根（历史残留）
 roslog/
 
