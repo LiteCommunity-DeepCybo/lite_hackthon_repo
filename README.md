@@ -263,7 +263,7 @@ chmod +x tools/install-dsh.sh
 脚本依次做：装 apt 依赖（`curl` / `ca-certificates` / `gnupg` / `build-essential` /
 `python3` / `bubblewrap`）→ 准备 Node ≥ 24.9（系统级走 NodeSource，用户级走官方 tarball）→
 `npm install -g @deepseek-ai/dsh` → 验证 `dsh --version` 和 `--help` → **把标定/抓取两个
-skill 克隆到 `lite_ws/skills/`**。想顺带做一次 Web 冒烟测试，加 `--verify-web`。
+skill 克隆到 `<仓库根>/.dsh/skills/`**。想顺带做一次 Web 冒烟测试，加 `--verify-web`。
 
 skill 的仓库是私有的，需要先 `gh auth login`（或 `export GITHUB_TOKEN=...`）；不想装 skill
 就加 `--no-skills`，想换目录用 `--skills-dir DIR`。

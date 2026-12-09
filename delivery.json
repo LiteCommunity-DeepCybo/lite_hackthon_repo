@@ -107,8 +107,8 @@
       "reason": "ROS 运行日志（ROS_HOME）"
     },
     {
-      "path": "lite_ws/skills/",
-      "reason": "dsh/agent 的标定与抓取 skill，由 tools/install-dsh.sh 从 GitHub 安装"
+      "path": ".dsh/",
+      "reason": "DSH 运行数据与 skill（tools/install-dsh.sh 从 GitHub 安装到 .dsh/skills）"
     },
     {
       "path": "tools/domain.env",

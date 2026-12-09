@@ -7,7 +7,7 @@
 #   2. 装 Node.js >= 24.9.0（系统级走 NodeSource 源；用户级走官方 tarball）
 #   3. 全局安装 @deepseek-ai/dsh
 #   4. 验证 dsh --version / --help，可选起一次 web 做冒烟测试
-#   5. 把标定 / 抓取两个 skill 克隆到工作区 lite_ws/skills/（--no-skills 可跳过）
+#   5. 把标定 / 抓取两个 skill 克隆到 <仓库根>/.dsh/skills/（DSH 的项目级 skill 目录）
 #
 # 用法：
 #   ./install-dsh.sh                     # 系统级安装（需要 sudo），推荐
@@ -17,7 +17,7 @@
 #   ./install-dsh.sh --verify-web        # 额外做一次 web 服务冒烟测试
 #   ./install-dsh.sh --dry-run           # 只打印将要执行的命令
 #   ./install-dsh.sh --no-skills         # 不安装标定/抓取 skill
-#   ./install-dsh.sh --skills-dir DIR    # 指定 skill 安装目录（默认 <ws>/lite_ws/skills）
+#   ./install-dsh.sh --skills-dir DIR    # 指定 skill 安装目录（默认 <项目根>/.dsh/skills）
 #
 # 退出码：0 成功 / 1 失败
 
@@ -353,10 +353,17 @@ verify() {
 }
 
 # ------------------------------------------------------------------ 5. skills
-find_ws_root() {
+# DSH 的项目级 skill 目录是 <项目根>/.dsh/skills（见 dsh-skill-filesystem 的 roots()）
+# 项目根 = 最近的有 .git 的祖先；没有 .git 时退回"含 lite_ws 的目录"。
+find_project_root() {
   local d
   for d in "$SCRIPT_DIR/.." "$PWD"; do
-    if [ -n "$d" ] && [ -d "$d/lite_ws" ]; then (cd "$d" && pwd); return 0; fi
+    [ -n "$d" ] || continue
+    if [ -d "$d/.git" ]; then (cd "$d" && pwd); return 0; fi
+  done
+  for d in "$SCRIPT_DIR/.." "$PWD"; do
+    [ -n "$d" ] || continue
+    if [ -d "$d/lite_ws" ]; then (cd "$d" && pwd); return 0; fi
   done
   return 1
 }
@@ -371,10 +378,10 @@ install_skills() {
   local dest ws
   if [ -n "$SKILLS_DIR" ]; then
     dest="$SKILLS_DIR"
-  elif ws="$(find_ws_root)"; then
-    dest="$ws/lite_ws/skills"
+  elif ws="$(find_project_root)"; then
+    dest="$ws/.dsh/skills"
   else
-    warn "找不到含 lite_ws 的工作区（脚本不在仓库 tools/ 下，且当前目录也没有 lite_ws）"
+    warn "找不到项目根（脚本不在仓库 tools/ 下，且当前目录也没有 .git / lite_ws）"
     warn "用 --skills-dir DIR 指定安装目录，或加 --no-skills 跳过"
     return 0
   fi
@@ -455,7 +462,7 @@ summary() {
   npm       : $(npm -v 2>/dev/null || echo '?')
   dsh       : $(command -v dsh 2>/dev/null || echo '?')  $(dsh --version 2>/dev/null || echo '?')
   数据目录  : ~/.dsh/
-  skills    : $([ "$SKIP_SKILLS" = 1 ] && echo "已跳过（--no-skills）" || echo "${SKILLS_DIR:-$(find_ws_root 2>/dev/null || echo '?')/lite_ws/skills}")
+  skills    : $([ "$SKIP_SKILLS" = 1 ] && echo "已跳过（--no-skills）" || echo "${SKILLS_DIR:-$(find_project_root 2>/dev/null || echo '?')/.dsh/skills}")
 
 本次用到的 apt 依赖（可直接抄走）
   sudo apt install -y curl ca-certificates gnupg build-essential python3 bubblewrap
