@@ -11,6 +11,16 @@ grasp_runs/
 calib_runs/
 dsh_calib_*/
 
+# 标定结果（每台机器不同，由 lite-camera-calibration 写入，不入库）
+config/wrist_camera_handeye.json
+config/*handeye*.json
+config/*_wrist.yaml
+
+# 本地密钥（不入库）
+config/vision.env.local
+.env
+.env.*
+
 # 编辑器 / 系统
 .vscode/
 .idea/

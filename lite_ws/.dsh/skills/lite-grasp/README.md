@@ -72,7 +72,12 @@ DSH 的文件系统 skill provider 只认两种形态：
 ## 标定与配置
 
 - 腕相机外参以 URDF 的 `left/right_wrist_camera_joint` 为准；内参与配套外参在
-  `config/wrist_camera_handeye.json`。
+  **标定文件**（`LITE_HANDEYE_JSON`，默认 `config/wrist_camera_handeye.json`）。
+  这类文件是**每台机器自己的标定结果，不入库**（`.gitignore` 已忽略）；本仓库只带代码与模板。
+- 腕相机设备也不写死：`LITE_WRIST_LEFT/RIGHT`，或 `~/.calib/cameras.json` 的
+  `{"wrist": {"left": "<by-path>", "right": "<by-path>"}}`。
+  首次/换口用 `scripts/identify_cameras.py` 由 dsh 现场判定（list → snap → 移臂 →
+  snap → diff → write），判据是“动哪条臂只有该臂的相机整幅画面在变”。
 - 头相机外参在 URDF 的 `head_camera_joint`；**头部件改动后必须用腕链三角化复核世界 z**
   （见 [reference.md §4](references/reference.md#4-已知限制与缺陷) #8）。
 - 标定流程见 `<ws>/.dsh/skills/lite-camera-calibration/SKILL.md`；`calib_*` 与抓取是两套独立服务。

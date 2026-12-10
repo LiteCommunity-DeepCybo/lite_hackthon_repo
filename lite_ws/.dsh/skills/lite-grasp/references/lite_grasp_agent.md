@@ -15,14 +15,15 @@ lite_grasp_skill/
 │   ├── cpu_layout.py（绑核自适应，SKILL §0.6）
 │   ├── mcp_server.py / stack.py / agent.py / tools.json
 │   └── dsh_vision.py / cloud_vision.py / overlay.py / dino_tracker.py / calib.py / selftest.py
-├── config/                         grasp_params.yaml + wrist_camera_handeye.json（内参/外参）
+├── config/                         运控参数 + 相机调参模板（**不含标定结果**）
 ├── scripts/                        入口 run_grab_flow.sh、grab_flow.py、side_grasp.py、
 │                                   agent_mcp.sh、install.sh、legacy/bundle（旧 up/down/run_once）
 └── test/                           纯函数/协议自测
 ```
 
-腕相机外参以 **URDF** 的 `left/right_wrist_camera_joint` 为准，`wrist_camera_handeye.json`
-提供内参与配套外参；换机器/重标定后两者必须一致。
+腕相机外参以 **URDF** 的 `left/right_wrist_camera_joint` 为准，标定文件
+（`LITE_HANDEYE_JSON`，默认 `config/wrist_camera_handeye.json`）提供内参与配套外参；
+换机器/重标定后两者必须一致。标定文件是**每台机器自己的结果**，不入库。
 
 ## 2. 分层与职责
 
@@ -49,7 +50,7 @@ lite_grasp_skill/
 | 授权/模式 | `/lite_bridge/{set_active_source,set_mode}` | 调用 |
 | 状态 | `/lite_move_controller/get_status`、`/lite_bridge/get_status` | 调用 |
 | 头相机 | `/camera/camera/{color/image_raw,aligned_depth_to_color/image_raw,color/camera_info}` | 订阅 |
-| 腕相机 | 直接打开 by-path 的 V4L2 设备，外参走 URDF + FK | 直连 |
+| 腕相机 | V4L2 by-path 设备（env/`~/.calib/cameras.json` 指定），外参走 URDF + FK | 直连 |
 
 ## 4. MCP 工具面
 

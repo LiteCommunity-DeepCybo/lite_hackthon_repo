@@ -45,15 +45,30 @@ def state_path() -> Path:
     return Path(v).expanduser() if v else ws_dir() / ".grab_state.json"
 
 
+URDF_REL_CANDIDATES = (
+    # 旧布局：Lite_IK_node 独立包
+    "src/Lite_IK_node/config/model/lite_000_asm.urdf",
+    # 新布局：Lite_IK_node 收进 lite_move_controller/lite_ik_node（小写包名）
+    "src/lite_move_controller/lite_ik_node/config/model/lite_000_asm.urdf",
+)
+
+
 def urdf_path() -> str:
-    """URDF：`LITE_URDF` > `<ws>/src/...`（存在才用）> 历史默认。"""
+    """URDF：`LITE_URDF` > 候选路径（存在才用）> `src/**` 按文件名兜底 > 历史默认。
+
+    URDF 的交付位置会随版本变化，这里**不锁死单一布局**：§0.5 的标定检查
+    （#5/#6）依赖它，写死一条会把已标定的机器判成未标定（INC-33）。
+    """
     v = os.environ.get("LITE_URDF")
     if v:
         return str(Path(v).expanduser())
-    cand = ws_dir() / "src/Lite_IK_node/config/model/lite_000_asm.urdf"
-    if cand.exists():
-        return str(cand)
-    return str(LEGACY_WS / "src/Lite_IK_node/config/model/lite_000_asm.urdf")
+    for rel in URDF_REL_CANDIDATES:
+        cand = ws_dir() / rel
+        if cand.exists():
+            return str(cand)
+    for hit in sorted((ws_dir() / "src").glob("**/lite_000_asm.urdf")):
+        return str(hit)
+    return str(LEGACY_WS / URDF_REL_CANDIDATES[0])
 
 
 def mesh_dir() -> Path:

@@ -209,3 +209,64 @@
   skill 根 = 脚本上一级；工作区根 = 从 skill 根向上找含 `src/`+`install/` 的目录
   （与 `lite_grasp_agent/paths.py` 同一判据）；环境变量仍然优先。
   验证：`env -u LITE_WS -u LITE_GRASP_PKG ... preflight.sh calib --no-gui` 八项全过。
+
+## INC-28 下探用头相机 z 当 floor → 悬停空夹 / 压桌（2026-12-09）
+
+- 现象：侧抓按 `z_floor = z_table + 指尖偏移` 下探时，同一张桌子的头相机 `z_table`
+  当天读到 0.5206 / 0.5286 / 0.5300 / 0.5565（飘 3~4 cm）。偏高时臂在目标上方就
+  “合法”停手 → 合爪空夹（茄子、辣椒各一次）；偏低时往桌面里压。
+- 根因：头相机深度/位姿链的绝对 z 不稳，拿它做“该停在哪”的判据等于把误差直接
+  变成下探终点。
+- 规则：**停手只认腕/臂反馈**——pitch 关节力矩抬头（Δeff > 0.40 N·m）且这一小步
+  没跟上（< step×0.6）判接触；兜底是实测 z 连续 3 步 < step×0.3。只剩
+  `RUNAWAY_Z`（默认 0.46，`LITE_RUNAWAY_Z` 覆盖）防跑飞，`by="runaway_limit"`
+  一律按失败处理。步长 4 mm，用实测 z 推进，避免阻抗稳态残差累积。
+- 验证：辣椒（h≈25 mm）tip 0.5336 接触、合爪 24.99 mm；茄子（h≈49 mm）
+  tip 0.5384、39.75 mm，均夹住。
+
+## INC-29 插入对齐放在下探之后 → 手指贴着桌面拖（2026-12-09）
+
+- 现象：改成“接触即停”后，`insert_align` 仍在咬合高度做水平对齐；那一步变成
+  手指已贴桌面还在横拖，实测蹭桌 2.3 cm，还可能把目标推走。
+- 根因：对齐需要“与目标同一深度”的信息，但一旦接触，水平移动就不再安全。
+- 规则：`insert_align` 挪到 **hover**（≥ 顶面 +5 cm，未接触）执行；下探只做竖直，
+  接触后只合爪、不再横移。
+
+## INC-30 腕相机 USB 拓扑变化 / 左右绑定（2026-12-09）
+
+- 现象：`/dev/videoN` 的从属关系与历史记录相反；USB 重新枚举后旧端口
+  （1.3.1/1.3.2）两个都不存在，`grab_wrist` 直接 cannot open，居中闭环拿不到图。
+  本机 rc17 交付两台 `05a3:9601 "Stereo Vision 1"` 挂在 `1-2.1 / 1-2.2`。
+- 根因：按 video 节点号或旧端口写死绑定，枚举顺序/换口即失效。
+- 规则：一律用 `/dev/v4l/by-path`，但**具体设备不写进代码/仓库**：由
+  `LITE_WRIST_LEFT/RIGHT` 或 `~/.calib/cameras.json` 的 `wrist.{left,right}` 指定。
+  左右归属用“只动一条臂，看哪台相机整幅画面在动”判定（另一台只会看到该臂而小幅变化）。
+
+## INC-31 §0.5 标定闸门：UI 只有二选一、calib 断链（2026-12-09）
+
+- 现象：`zenity --question` 只有“是，先标定 / 否，结束”，SKILL 承诺的“用现有内参
+  继续”在 GUI 上点不到；`calib` 子命令不通过时只 jprint 后 exit 2，用户选“先标定”
+  后流程直接断掉。新机器 domain 也未设时，`ensure` 先被 domain 闸门（exit 3）挡住，
+  永远看不到“是否先标定”。
+- 根因：闸门逻辑分散在 `ensure`/`calib` 两处，且判定顺序把 domain 放在标定之前。
+- 规则：`ask_calib_choice()` 用 radiolist 真正三选一；`calib_handoff()` 作为唯一
+  交接出口（next 字段 + exit 5）；`calib` 返回码 0/5/4/4；`ensure` 先查标定、
+  再解析 domain。
+
+## INC-32 公开 task_target 被 TF 适配器占用（2026-12-09）
+
+- 现象：`motion_service` 持续往 `/lite_move_controller/task_target` 发 50 Hz 目标，
+  运控报“上游目标 0.0 Hz”、臂纹丝不动（`jpath` err 恒等于全量 Δ）。
+- 根因：该公开话题被 `task_target_adapter`（`tf2_msgs/TFMessage`）占用；类型不同，
+  订阅端收不到，等于无人发布。`lite_ik_node` 的输入已 remap 到 `_internal/task_target`。
+- 规则：默认发 `_internal/task_target`；`LITE_TASK_TARGET_TOPIC` 可覆盖，换交付
+  或回退旧栈不用改代码。
+
+## INC-33 URDF 交付路径移动导致标定检查误判（2026-12-09）
+
+- 现象：已标定的机器上 §0.5 的 #5/#6 一直失败，`preflight` 恒 exit 5、流程被反复
+  打回标定。原因是 `Lite_IK_node` 被收进 `lite_move_controller/lite_ik_node`，
+  而代码只认旧路径。
+- 根因：URDF 路径写死一条；交付布局会随版本变化。
+- 规则：`LITE_URDF` > 候选列表（`URDF_REL_CANDIDATES`，存在才用）> `src/**` 按
+  文件名兜底；候选表只在 `lite_grasp_agent/paths.py` 维护一处，`preflight` 引用它。

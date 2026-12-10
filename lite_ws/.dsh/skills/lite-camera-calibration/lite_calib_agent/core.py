@@ -93,7 +93,8 @@ def board():
 
 
 def dev_for(arm):
-    return perception().WRIST_DEV_BY_ARM[arm]
+    """腕相机设备：由抓取包 perception.wrist_device() 解析（env / ~/.calib/cameras.json）。"""
+    return perception().wrist_device(arm)
 
 
 def grab(dev, n=12, size=(W, H)):

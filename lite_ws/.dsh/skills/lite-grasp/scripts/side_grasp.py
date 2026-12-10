@@ -46,6 +46,9 @@ PRE_Z_MIN = float(T["z_top"]) + 0.05     # 横移/插入前必须高于这个高
 # 夹取深度：按物体高度自适应（0.40·height，夹在 20~30 mm）。
 #   固定 15 mm 对高目标只咬到顶端，闭爪也判不成"夹住"（INC-02）。
 BITE_M = max(0.020, min(0.030, 0.40 * float(T["height_m"])))
+# 绝对防跑飞下限：**不是**接触判据、不是"该停在哪"，只在力矩和位置反馈全失效时
+# 不让臂一路走到底。默认 0.46（本机台面约 0.52），可用 LITE_RUNAWAY_Z 覆盖。
+RUNAWAY_Z = float(os.environ.get("LITE_RUNAWAY_Z") or 0.46)
 # 目标颜色：argv[2]（red / yellow / blue），默认 yellow
 COLOR = (sys.argv[2] if len(sys.argv) > 2 else "yellow").lower()
 
@@ -89,9 +92,8 @@ REPORT_PATH = os.path.join(RUN, "last_report.json")
 def j(x, n=0):
     """打印 JSON **并**完整落盘。
 
-    旧实现 `json.dumps(...)[:n]` 把报告截断在 3000 字符，退出时再遇上
-    SIGABRT 就只剩半行 → 上层 `json.loads` 报 "Unterminated string"，一次**物理成功**
-    的抓取被判成 ok=false、`place_block` 被闸门拉黑。报告不能再按长度截断。
+    报告不按长度截断：截断会让上层 `json.loads` 失败，把一次物理成功的抓取
+    判成 ok=false。退出异常时也要保证落盘的是完整 JSON。
     """
     s = json.dumps(x, ensure_ascii=False, default=str)
     try:
@@ -266,12 +268,11 @@ def servo_pad(tag="center"):
 
 
 def insert_align(R, max_iters=3, max_step_mm=30.0, tol_du_mm=4.0, tol_dv_mm=6.0):
-    """**下探到咬合高度之后**再补的"插入对齐"：把两指尖的咬合线送到目标点。
+    """**hover 阶段**做的水平"插入对齐"：把两指尖的咬合线送到目标点（z 不动）。
 
-    为什么必须在下降之后做：pre 位离目标还有十几厘米，那里量"沿接近方向的偏差"量到的
-    是**整个 pre 后退量**（实测 du=117 mm / dv=110 mm），闭环根本收不进去。
-    下探到 bite 高度以后，夹爪与目标同一深度，这时剩下的才是真正的"没送到位"，
-    一般只有几毫米到几厘米，用 ≤30 mm 的短插入就能消掉。
+    为什么在 hover 做：pre 位离目标十几厘米，量"沿接近方向的偏差"等于在量整个
+    pre 后退量，闭环收不进去；而接触之后再横移，手指会贴着桌面拖（INC-29）。
+    hover 高度（≥ 顶面 +5 cm）夹爪与目标同一深度、尚未接触，偏差真实且可安全横移。
 
     只做"把指线挪到目标"，不改变咬合深度；每次移动后重新量，收敛即停。
     """
@@ -372,75 +373,69 @@ def goto_point(p_tgt, R, chunks=3, rounds=3, label=""):
 
 
 # ------------------------------------------------------------------ 带接触反馈的下探
-def descend_with_contact(g, R, step=0.006, contact_lag_m=0.004, back_off_m=0.005,
-                         floor_z=None, max_lag_n=2):
+def descend_with_contact(g, R, step=0.004, contact_lag_m=0.004, back_off_m=0.005,
+                         floor_z=None, max_lag_n=3, runaway_z=None):
     """**逐步下探 + 接触即停 + 回调**。
 
     为什么必须这么做：薄壁容器会被手指压穿/夹烂（见 INC-02）。
+    停手**只认腕/臂反馈**，不用头相机算 floor：头相机 z 会漂（INC-28）。
 
-    判据（不依赖任何力传感器）：每步只看"命令 z 与实际 z 的差"
-        lag = z_cmd - z_meas  (>0 = 压不下去)
-    连续 max_lag_n 步 lag > contact_lag_m ⇒ 判为接触（碰到方块顶面/纸盒面），
-    立刻**回退 back_off_m** 并把接触高度记下来。
+    停手判据（任一满足）：
+      ① 力矩抬头：pitch 关节 Δeff > THR_D_EFF，且这一步实测没跟上（< step*0.6）
+      ② 位置停滞：实测 z 相对上一步几乎不动（< step*0.3）连续 max_lag_n 步
+      ③ 绝对防跑飞：实测 tip < runaway_z（默认 0.46）——不是接触判据，
+         只在①②都失效时兜底，日志写 by="runaway_limit"，调用方应视为失败。
+    停手后回退 back_off_m，把实测 z 当作"手指贴住台面/物体"的位置返回。
 
-    floor_z：硬下限（指尖最低点不得低于它），默认 = 方块底面（z_top - height），
-             即"绝对不能压到方块坐的那层纸盒面"。到了就停，不管有没有 lag。
+    `floor_z` 参数保留只为兼容旧调用，**不再参与判断**。
     """
     p0, _, _ = tip_now()
     z = float(p0[2])
     log = []
     hits = 0
-    # ---- 力矩基线：用户要求"靠电机反馈知道顶到桌面了就停"----
+    lim = float(runaway_z if runaway_z is not None else RUNAWAY_Z)
     sensor = EffortSensor.get(arm=arm)   # 复用单例，避免第二个 rclpy.spin 冲突
     base = sensor.baseline() if sensor.ok else None
-    floor = float(floor_z) if floor_z is not None else (float(T["z_top"]) - float(T["height_m"]))
-    tip_floor = floor + 0.004          # 指尖最低点离方块底面留 4 mm
     z_prev = float(p0[2])
-    while z > float(g[2]) + 1e-6:
-        z_next = max(float(z) - step, float(g[2]))
+    while z > float(g[2]) + 1e-6 and z > lim + 1e-6:
+        z_next = max(float(z) - step, float(g[2]), lim)
         r = goto_point([g[0], g[1], z_next], R, chunks=2, rounds=1, label="desc")
         p, _, _ = tip_now()
         z_meas = float(p[2])
-        # 判"压不下去"要看**这一步实际位移**，不能看绝对跟踪误差：
-        # 运控在阻抗下有一个恒定的稳态残差（pre 构型实测 6~7 mm），
-        # 而 step 只有 6 mm，用 `z_meas - z_cmd` 会让每一步都像"接触"（实测在离顶面
-        # 4~5 cm 处就报 lag 接触、随后合爪空夹）。改成"这一小步只走了多少"。
+        # 判"压不下去"要看**这一步实际位移**：运控在阻抗下有 6~8 mm 稳态残差，
+        # 用 z_meas-z_cmd 会让每一步都像"接触"。
         moved = z_prev - z_meas
-        lag = -moved                              # 兼容旧字段：负值 = 没动到位
-        z_prev = z_meas
         log.append({"z_cmd": round(z_next, 4), "z_meas": round(z_meas, 4),
-                    "lag_mm": round(lag * 1000, 1), "err_mm": r.get("err_mm")})
-        # 硬下限：指尖已经低于允许高度 → 立即停
-        if (z_meas - P.FINGER_TIP_DROP) < tip_floor:
-            back = goto_point([g[0], g[1], z_meas + back_off_m], R, chunks=1, rounds=1,
-                              label="back_floor")
-            return {"ok": True, "contact": True, "by": "floor_limit",
-                    "z_cmd": round(z_next, 4), "z_meas": round(z_meas, 4),
-                    "back_off_mm": round(back_off_m * 1000, 1), "log": log, "back": back}
-        # ① 力矩判据（主）：顶住就停，不用等位置判据——这是用户要的"电机反馈"
+                    "lag_mm": round(moved * 1000, 1), "err_mm": r.get("err_mm")})
+        # ① 力矩（主判据）：顶住时 pitch 关节会持续输出反力矩
         tq = sensor.touched(base) if (sensor.ok and base is not None) else None
         if tq:
             log[-1]["d_eff"] = tq["d_eff"]
             log[-1]["eff_joint"] = tq["joint"]
-            # 双判据：力矩抬头 **且** 这一小步的位置也没跟上，才算"顶住"。
-            # 只凭力矩会在自由下探时被瞬时负载波动误触发（实测两个目标都在离顶面
-            # 8~9 mm 处"报接触"，随后合爪空夹）。
-            if tq["touched"] and moved < float(step) * 0.4:
+            if tq["touched"] and moved < float(step) * 0.6:
                 back = goto_point([g[0], g[1], z_meas + back_off_m], R, chunks=1, rounds=1,
                                   label="back_effort")
                 return {"ok": True, "contact": True, "by": "effort",
                         "d_eff": tq["d_eff"], "joint": tq["joint"],
                         "z_cmd": round(z_next, 4), "z_meas": round(z_meas, 4),
                         "back_off_mm": round(back_off_m * 1000, 1), "log": log, "back": back}
-        # ② 位置判据（兜底）：连续两步压不下去
-        hits = hits + 1 if moved < float(step) * 0.4 else 0
+        # ② 位置停滞（兜底）
+        hits = hits + 1 if moved < float(step) * 0.3 else 0
         if hits >= max_lag_n:
             back = goto_point([g[0], g[1], z_meas + back_off_m], R, chunks=1, rounds=1,
                               label="back_contact")
             return {"ok": True, "contact": True, "by": "lag",
                     "z_cmd": round(z_next, 4), "z_meas": round(z_meas, 4),
                     "back_off_mm": round(back_off_m * 1000, 1), "log": log, "back": back}
-        z = z_next
+        # ③ 防跑飞（非接触判据）
+        if z_meas < lim - 1e-6:
+            back = goto_point([g[0], g[1], z_meas + back_off_m], R, chunks=1, rounds=1,
+                              label="back_runaway")
+            return {"ok": False, "contact": False, "by": "runaway_limit",
+                    "z_cmd": round(z_next, 4), "z_meas": round(z_meas, 4),
+                    "back_off_mm": round(back_off_m * 1000, 1), "log": log, "back": back}
+        z_prev = z_meas
+        z = min(z_next, z_meas)      # 用**实测**推进，不让稳态残差累积
     return {"ok": True, "contact": False, "z_meas": round(z, 4), "log": log,
             "last": {"label": "descend", "err_mm": log[-1]["err_mm"] if log else None}}
 
@@ -554,9 +549,8 @@ def main():
         time.sleep(0.3)
     except Exception as _e:  # noqa: BLE001
         rep["open_before_center"] = {"error": f"{type(_e).__name__}: {_e}"}
-    # ② 居中：**只在 pre 位校横向 u**（开合轴）。
-    # 沿接近方向不在这里校：pre 离目标十几厘米，那里量到的"深度偏差"就是 pre 后退量
-    # （实测 du=117 mm/dv=110 mm），收不进去。沿接近方向的对齐放到下探之后的 insert_align。
+    # ② 居中：**只在 pre 位校横向 u**（开合轴）。沿接近方向的偏差在 pre 位量到的
+    # 是整个 pre 后退量，收不进去；那部分统一放到 hover 阶段的 insert_align（INC-29）。
     ok_center = False
     try:
         for k in range(7):
@@ -630,6 +624,16 @@ def main():
     rep["bite_mm_planned"] = round((float(T["z_top"]) - z_plan) * 1000, 1)
     z_hover = max(float(p[2]), PRE_Z_MIN)
     rep["steps"].append(goto_point([g[0], g[1], z_hover], R, chunks=8, label="hover_above"))
+    # ④' 插入对齐在 hover 完成（见 insert_align）：先把咬合线对准腕相机测到的
+    #    P_WORLD，之后只做竖直下探；**接触之后只合爪，不再有任何横移**（INC-29）。
+    if UV is not None:
+        _ia = insert_align(R)
+        rep["insert_align"] = _ia
+        if not _ia.get("ok"):
+            rep["insert_note"] = _ia.get("reason")
+        p_al, _, _ = tip_now()
+        g[0], g[1] = float(p_al[0]), float(p_al[1])   # 下探沿对齐后的 xy 竖直走
+        rep["grasp_target"] = np.round(g, 4).tolist()
     # ①' **指尖触面标定**：在目标正上方下探，顶到方块顶面就是 T（每次抓取现场测）
     # 侧抓**不做**"指尖触面标定"：张开的两指在目标正上方下探时，先碰到目标顶面的是
     # **指体**而不是指尖，会把接触高度报高几十毫米（实测青椒离顶面 40 mm 就报接触）。
@@ -638,20 +642,26 @@ def main():
            if os.environ.get("LITE_SIDE_TOUCH_TOP") == "1" else {"ok": False, "skipped": True})
     rep["calibration"] = {k: v for k, v in cal.items() if k != "rows"}
     rep["calibration_log"] = cal.get("rows")
-    if cal.get("ok"):
-        g[2] = float(cal["tip_z_block_top"]) - float(BITE_M)     # 指尖进方块 bite
-        rep["bite_z_source"] = "calibrated_block_top"
-    else:
-        g[2] = max(float(T["z_top"]) - float(BITE_M), float(g[2]))
-        rep["bite_z_source"] = "fallback_geometric"
-        rep["bite_z_warning"] = "方块顶面标定失败，深度按 z_top−bite 估（可能过深）"
-    # **下探必须走带接触/硬下限的 descend_with_contact**。
-    # 旧代码直接 goto_point(g) —— 手腕 effort 和硬下限都没接上，接触没触发就一直往下压，
-    # 现场出现右臂反复顶桌面。这里改回 contact 通道，并把 floor 设为台面。
-    dsc = descend_with_contact(g, R, floor_z=float(T["z_table"]), step=0.006,
-                               contact_lag_m=0.004, back_off_m=0.005, max_lag_n=2)
+    # 停手只认腕/臂反馈（INC-28）：下探目标放到防跑飞下限 RUNAWAY_Z，由力矩/
+    # 位置停滞判据决定何时停（停手点的实测 z 即真实台面/物体高度）；
+    # bite 只作"应当夹多深"的参考，不决定下探到哪停。
+    rep["bite_z_plan"] = round(float(g[2]), 4)
+    rep["bite_z_source"] = "contact_feedback_only"
+    g[2] = min(float(g[2]), RUNAWAY_Z)
+    rep["grasp_target"] = np.round(g, 4).tolist()
+    dsc = descend_with_contact(g, R, step=0.004, back_off_m=0.005, max_lag_n=3)
     rep["descend_contact"] = {k: dsc.get(k) for k in
-                              ("ok", "contact", "by", "z_cmd", "z_meas", "back_off_mm", "reason")}
+                              ("ok", "contact", "by", "z_cmd", "z_meas", "back_off_mm",
+                               "d_eff", "joint", "reason")}
+    if dsc.get("log"):
+        rep["descend_log"] = dsc["log"][-8:]
+    if dsc.get("by") == "runaway_limit":
+        P._retreat_up(kin, arm, R, q_seed=P.state()[arm])
+        rep.update({"ok": False,
+                    "reason": ("下探到防跑飞下限仍未检测到接触（effort/停滞都没触发）；"
+                               "已退回，目标可能不在")})
+        j(rep)
+        return
     rep["steps"].append({"label": "descend_bite", "contact": dsc.get("contact"),
                          "by": dsc.get("by")})
     p_after, _, _ = tip_now()
@@ -662,12 +672,7 @@ def main():
                                "已退回，不再继续压")})
         j(rep)
         return
-    # ④' **插入对齐**（下探之后才校沿接近方向，见 insert_align 的注释）
-    if UV is not None:
-        rep["insert_align"] = insert_align(R)
-        if not rep["insert_align"].get("ok"):
-            rep["insert_note"] = rep["insert_align"].get("reason")
-        p_after, _, _ = tip_now()          # 插入后重新取指尖位置
+    # 插入对齐已在 hover 阶段完成；**接触之后只合爪，不再横移**（INC-29）
 
     # 侧抓的"咬入量"要按**指骨最低点**算，不是按 tip（tip 在方块顶上方时，指骨其实已经在侧面）
     finger_low = float(p_after[2]) - float(P.FINGER_TIP_DROP)

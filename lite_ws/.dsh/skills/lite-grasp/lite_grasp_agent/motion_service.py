@@ -11,7 +11,9 @@
   后被拉回——实测断流 5 s 会让 demo 位姿的肘关节掉 0.116 rad，这就是"卸力"。
 
 所以本进程：
-  * 独占 `/lite_move_controller/task_target`，专用线程按 `time.monotonic` 50 Hz 连续发布；
+  * 独占目标话题（默认 `/lite_move_controller/_internal/task_target`；公开的
+    `task_target` 归 TF 适配器，可用 `LITE_TASK_TARGET_TOPIC` 覆盖），
+    专用线程按 `time.monotonic` 50 Hz 连续发布；
   * 只有收到指令才改目标，**绝不用实测回填目标**；
   * 一个动作只发一个目标（让运控自己插值成一段），位姿动作用 TARGET_POSE 流式路径。
 
@@ -25,6 +27,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import socket
 import threading
 import time
@@ -48,6 +51,10 @@ RIGHT = ["right_shoulder_pitch", "right_shoulder_roll", "right_shoulder_yaw",
 from . import paths as _paths
 
 URDF = _paths.urdf_path()
+# 目标话题：公开 task_target 归 TF 适配器，本进程发 _internal 话题；
+# 交付不同/回退旧栈用 LITE_TASK_TARGET_TOPIC 覆盖，不必改代码。
+TASK_TOPIC = os.environ.get("LITE_TASK_TARGET_TOPIC",
+                            "/lite_move_controller/_internal/task_target")
 PORT = 5599
 RATE = 50.0
 # jpath 的**速度下限** rad/s。低于这个速度关节会低速爬行（stick-slip）：黏住
@@ -122,8 +129,11 @@ class MotionServer(Node):
         self.seq = 0
         self.fk = Fk()
         self.create_subscription(JointState, "/joint_states", self.cb, 20)
-        self.pub = self.create_publisher(MoveTargetArray,
-                                         "/lite_move_controller/task_target", 20)
+        # 公开的 `/lite_move_controller/task_target` 归 `task_target_adapter`
+        # （tf2_msgs/TFMessage）所有；本进程的目标发同名 `_internal` 话题
+        # （move_controller.launch.py 里 remap）。发错话题会类型冲突、无人订阅，
+        # 运控报"上游目标 0.0 Hz"。话题名可用 LITE_TASK_TARGET_TOPIC 覆盖（INC-32）。
+        self.pub = self.create_publisher(MoveTargetArray, TASK_TOPIC, 20)
         self.cli = {
             "clear_l": self.create_client(Trigger, "/lite_move_controller/clear_fault"),
             "clear_b": self.create_client(Trigger, "/lite_bridge/clear_fault"),
@@ -515,9 +525,7 @@ class MotionServer(Node):
                 "q": [round(float(v), 5) for v in self.qr(arm)]}
 
     # ---------------------------------------------------------------- 夹爪
-    # 事故后重写：旧版 `gripper()` 把 u 一路压到目标，只在每一步**之后**看
-    # effort，超限只是 break —— 目标始终停在硬限位上，0.25 N·m 持续顶，压坏了 3D 打印件。
-    # 现在拆成两条独立通道：
+    # 夹爪拆成两条独立通道，任何情况下都不在目标里"持续顶"（会把工件压坏）：
     #   * `gripper_open()`  —— 位置模式，按 API 给的归一化开度张开，带"跟不上就卸力"守护；
     #   * `gripper_close()` —— **力反馈**闭爪，一接触（走不动 或 力上升）立刻把目标改成实测值。
     # 铁律：任何情况下都不在下发目标里"持续顶"；判到顶就把目标应回实测位置。

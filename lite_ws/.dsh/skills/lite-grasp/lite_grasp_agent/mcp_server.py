@@ -129,7 +129,7 @@ def t_stack_up(args):
     global _STACK_UP_BY_US
     r = STK.up(restart=bool(args.get("restart", False)))
     # 每次拉起栈 = 一个新会话：清空"动过的臂"，否则上一轮用过的臂会被一直记着，
-    # 之后哪怕只拍张照片，收工也会把那条臂抬起来再放下（用户指出）。
+    # 之后哪怕只拍张照片，收工也会把那条臂抬起来再放下。
     try:
         P.reset_used_arms()
         _STACK_UP_BY_US = True
@@ -278,8 +278,8 @@ def t_target(args):
     res["roi"] = roi
     if not res.get("ok"):
         return res
-    # **排除容器内部的目标**（事故：盒内衬上的物体被当成盒外散船，
-    # 抓不到还退回 top 模式，把旁边真目标扫下桌）。exclude_boxes = [[x0,x1,y0,y1,rim_z],...]
+    # **排除容器内部的目标**：盒内的物体不能当散件抓，否则 top 兜底会盲扫到
+    # 旁边的真目标（见 references/INCIDENTS.md）。exclude_boxes = [[x0,x1,y0,y1,rim_z],...]
     boxes = args.get("exclude_boxes")
     if boxes:
         kept, dropped = [], []
@@ -981,8 +981,7 @@ TOOLS = [
                     "vision=\"cloud\" 时横向居中改用外部给的 uv（配合 grasp_wrist_look 两步走），"
                     "此时不做板端腕图量测，闭爪门控由 FK 位置保证。"
                     "⚠️ 目标必须**在容器外**：落在 containers（[x0,x1,y0,y1,rim_z] 列表）里的目标"
-                    "会被直接拒绝（事故：抓盒内衬上的物体 → 退回 top 模式盲扫 → "
-                    "把旁边真目标扫下桌）。",
+                    "会被直接拒绝（盒内物体不能当散件抓，见 references/INCIDENTS.md）。",
      "inputSchema": {"type": "object", "properties": {
          "containers": {"type": "array",
                         "description": "容器 footprint 列表 [[x0,x1,y0,y1,rim_z],...]；"

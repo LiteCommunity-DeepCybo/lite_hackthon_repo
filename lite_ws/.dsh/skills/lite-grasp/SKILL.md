@@ -26,6 +26,30 @@ skill 根 = 脚本上一级，`<ws>` = 从 skill 根向上找含 `src/`+`install
 `last_*.json` 都从它推导；优先级 `环境变量 > 从包位置向上找含 src/+scripts/ 的目录 > 板端历史默认`。
 `scripts/` 下的一次性诊断脚本仍按板端布局写死 `/root/...`，它们**不是** skill 运行路径。
 
+**腕相机设备不写死、标定结果不入库**：
+- 设备由 `LITE_WRIST_LEFT/RIGHT` 或 `~/.calib/cameras.json` 的
+  `{"wrist": {"left": "<by-path>", "right": "<by-path>"}}` 指定；没配置时 `wrist_device()`
+  报错并列出当前 by-path。左右归属用“只动一条臂、看哪台相机整幅画面在动”判定。
+- 标定文件（内参 + 配套外参）是**每台机器自己的结果**：读 `LITE_HANDEYE_JSON`，
+  默认 `<skill>/config/wrist_camera_handeye.json`（已 gitignore，不入库）；缺文件时
+  腕相机函数报 `CalibMissing`，按 §0.-1 先标定。
+
+**腕相机归属交给 dsh 现场判定**（首次开机、换 USB 口、换线都做一次）：
+`scripts/identify_cameras.py` 只负责“列设备 / 抓帧 / 比差异 / 写映射”，动哪条臂由 dsh 决定：
+
+```
+python3 scripts/identify_cameras.py list                  # 候选 by-path + 设备名
+python3 scripts/identify_cameras.py snap before
+#   dsh 动左臂（只转腕 0.2~0.3 rad），等 2~3 s
+python3 scripts/identify_cameras.py snap after
+python3 scripts/identify_cameras.py diff before after     # 变化最大 = 左臂上的相机
+#   另一条臂重复 snap/diff
+python3 scripts/identify_cameras.py write --left <dev> --right <dev>   # 写 ~/.calib/cameras.json
+```
+
+判据：相机在夹爪上 ⇒ 动哪条臂，只有该臂的相机整幅画面在变（另一台只会因看到该臂而
+小幅变化）。**不要按 video 序号或旧端口猜**；写完后 `grab_wrist()` 直接生效。
+
 ## 0.-1 开工闸门（硬性，先于一切命令，含 `up`/`detect`）
 
 **第一个动作**永远是：`<skill>/scripts/preflight.sh ensure`
@@ -191,14 +215,24 @@ m = min(kin.margin(q_pre), kin.margin(q_grasp))   # 仅用于排序
 
 ### 2.3 下探（四道闸）
 
-1. **几何硬下限**：`z_floor = z_table + 指尖偏移`；下探终点取“顶面+深度”与 `z_floor` 的较高者；
-   无论反馈是否触发，tip 不许低于 `z_floor`。
-2. **过程反馈**：每步读 `lag = z_meas − z_cmd`；连续压不下去 ⇒ 顶住 ⇒ 立即停 + 回退一小段。
-3. **步长够大**：太小会被运控段长下限吃掉（抽搐）。
-4. **合爪力要小**：力阈值是紧急兜底；开度贴在“物体宽+小间隙”。
+1. **不设 z 先验，停手只认腕/臂反馈**（2026-12-09 用户裁决，`floor_limit` 已删除）。
+   头相机台面高度实测会飘 3~4 cm（同一张桌子今天读到 0.5206 / 0.5286 / 0.530 / 0.5565）；
+   拿它当 floor 的后果是“悬在目标上方就合法停手 → 合爪空夹”（茄子、辣椒各一次）。
+   现在只留 `RUNAWAY_Z`（默认 0.46，`LITE_RUNAWAY_Z` 可覆盖）作为“力矩和停滞判据全挂时
+   别一路走到底”的**防跑飞线**；出现 `by="runaway_limit"` 一律按**失败**处理、不闭爪。
+2. **过程反馈（主判据）**：pitch 关节力矩抬头（Δeff > 0.40 N·m）**且**这一小步实测没跟上
+   （< step×0.6）⇒ 判接触。步长 4 mm。
+3. **过程反馈（兜底）**：实测 z 相对上一步 < step×0.3，连续 3 步 ⇒ 判停滞接触。
+4. **用实测推进**：每一步以实测 z 为基准再往下走，阻抗 6~8 mm 的稳态残差不累积。
+5. **合爪力要小**：力阈值是紧急兜底；开度贴在“物体宽+小间隙”。
 
-顺序：算 `z_floor` → **开爪并回读（最大开度）** → 逐步下探 → 接触/触底停+回退 → 低力合爪 → 抬升验证。
-`descend_check` 必须能读到“插进多少”和停手原因（`z_floor`/`feedback_lag`/走到终点）。
+顺序：**开爪并回读（最大开度）** → hover → **在 hover 高度做水平插入对齐**（`insert_align`，
+把咬合线送到腕相机测到的 P_WORLD；2026-12-09 前它在下探之后做，会因为手指已贴桌面而“蹭桌/推走目标”）
+→ 竖直下探（4 mm/步，接触即停 + 回退 5 mm）→ **接触后只合爪、不再横移** → 抬升验证。
+`descend_check` 必须能读到“插进多少”和停手原因（`effort` / `lag` / `runaway_limit`）。
+**接触那一刻的实测 tip z 就是真实台面/物体高度**，写进报告（可作为下一次的先验，但不得当判据）。
+2026-12-09 实测：辣椒（h≈25 mm）在 tip 0.5336 接触（指垫 0.5173）→ 合爪 24.99 mm；
+茄子（h≈49 mm）在 tip 0.5384 → 39.75 mm；两者都被同一个头相机 z_table 坑过。
 
 ### 2.4 居中、开爪、夹住判据
 

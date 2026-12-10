@@ -29,9 +29,13 @@ export LITE_DA_PROBE="${LITE_DA_PROBE:-0}"
 # AGENTS §11：S100 运动下发默认走 lite_mcp_server（30 Hz，MCP 8765）
 export LITE_MOTION_PORT="${LITE_MOTION_PORT:-mcp}"
 
-# 视觉语义 API（云端多模态）：默认开着，配置文件里有 endpoint/key；没有文件就退回纯几何
+# 视觉语义 API（云端多模态）：endpoint/model 从 config/vision.env 读；
+# key 只从环境变量或 config/vision.env.local 来，不入库
 if [ -f "$BUNDLE/config/vision.env" ]; then
     set -a; . "$BUNDLE/config/vision.env"; set +a
+fi
+if [ -f "$BUNDLE/config/vision.env.local" ]; then
+    set -a; . "$BUNDLE/config/vision.env.local"; set +a
 fi
 export PYTHONPATH="${BUNDLE}${PYTHONPATH:+:$PYTHONPATH}"
 

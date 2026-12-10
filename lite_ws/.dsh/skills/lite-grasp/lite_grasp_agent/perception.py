@@ -5,11 +5,11 @@
 ----------
 * 头相机：`world_root` -> `head_camera_link` 由 URDF 固定 joint 给出，按 OpenCV 光学系
   （x 右 / y 下 / z 前）解释；深度用 `aligned_depth_to_color`（毫米）。
-* 腕相机：`{left,right}_wrist_camera_link` 由手眼标定写入 URDF 的 `*_wrist_camera_joint`
-  （重标，数值另存 `config/wrist_camera_handeye.json`；旧 `right_wrist_handeye.json` 已作废），
+* 腕相机：`{left,right}_wrist_camera_link` 由手眼标定写入 URDF 的 `*_wrist_camera_joint`，
   同一光学系；没有深度，所以**用射线与 z=z_top 水平面求交**得到世界点。
-  内参在 `config/wrist_camera_handeye.json` 里是 **1280x720**（fx=fy=530, cx=639.5, cy=359.5），
-  左右**畸变系数不同**；采集端若给不出 1280x720，用 `wrist_K(w,h)` 按实际尺寸换算，不要沿用旧 640 值。
+  内参/畸变**不在代码里写死**，一律从标定文件读（`LITE_HANDEYE_JSON` 或
+  `config/wrist_camera_handeye.json`）；缺失时报错并提示先跑 lite-camera-calibration。
+  采集端分辨率若与标定不同，用 `wrist_K(w,h)` 按实际尺寸换算。
 * 工具系：`right_gripper_tip_middle_link`。实测指尖网格沿接近轴再伸出 6.7 cm，
   指尖底面 ≈ tip_middle（差 3 mm），所以"tip z"就是"指尖 z"。
 """
@@ -33,35 +33,39 @@ URDF = _paths.urdf_path()
 HEAD_COLOR = "/camera/camera/color/image_raw"
 HEAD_DEPTH = "/camera/camera/aligned_depth_to_color/image_raw"
 HEAD_INFO = "/camera/camera/color/camera_info"
-# 两支腕相机是两个独立的 "Stereo Vision 1" USB UVC 设备（各占 2 个 /dev/video 节点），
-# 与头部的 Intel RealSense 不是一回事。
+# 两支腕相机是两个独立的 "Stereo Vision" USB UVC 设备（各占 2 个 /dev/video 节点），
+# 与头部的 RealSense 不是一回事。
 #
-# ⚠️ dev/videoN 的**从属关系会和历史记录相反**，别再按 video0=右 猜。
-#   用 2x2 交叉矩阵判定（头相机给世界点 → 两臂各自 FK+手眼外参 → 投进每个设备），
-#   证据见 docs/抓取实验/grasp_attempt_20261113_120820/status/identify_cams.log：
-#       /dev/video0（usb-0:1.2）vs 左臂 21.2 px  / vs 右臂 298.3 px  → 左臂
-#       /dev/video8（usb-0:1.3）vs 左臂 290.3 px / vs 右臂  33.1 px  → 右臂
-#   所以 video0 = 左臂、video8 = 右臂，与旧注释（及 11-12 遮挡法记录）相反。
-#
-# 因此这里**不再用 /dev/videoN**，改用 by-path 固定路径（不随枚举顺序变化）。
-# 若换臂/换线，用 identify_cams.py 重新判定后再改这里。
-_V4L = os.environ.get("LITE_WRIST_V4L", "/dev/v4l/by-path/platform-34000000.pcie-pci-0000:07:00.0-usb-0:{port}:1.0-video-index0")
-# （第二次重判定）：USB 重新枚举后端口又变了，原来写的 1.3.1/1.3.2 **两个都不存在**，
-# `grab_wrist` 直接报 cannot open —— 也就是说 `center_lateral` 一直拿不到图，整条闭环是死的。
-# 现行拓扑：1.2 -> video8/9，1.3 -> video0~5(头 D435i)，1.4 -> video6/7。
-# 判定方法（决定性）：相机装在夹爪上 ⇒ 动那条臂时，**装在它上面的相机整幅画面都在位移**。
-#   实测：左臂 shoulder_pitch +0.35 rad 后，
-#     端口 1.2 边缘差异 48.78 / 全图 50.42，端口 1.4 边缘 4.66 / 全图 5.22
-#   ⇒ **1.2 = 左腕，1.4 = 右腕**。（早期"抬右臂比对变化像素"的结论在换端口后已不适用，
-#      判定请以"动一条臂、看哪台相机的边缘差异突变"为准。）
-# S100 拓扑：usb 3-1 -> 端口 1；usb 3-2.1 -> 端口 2.1
-WRIST_DEV_BY_ARM = {
-    "left": os.environ.get("LITE_WRIST_LEFT",
-        "/dev/v4l/by-path/pci-0000:00:14.0-usb-0:1.1:1.0-video-index0"),
-    "right": os.environ.get("LITE_WRIST_RIGHT",
-        "/dev/v4l/by-path/pci-0000:00:14.0-usb-0:1.2:1.0-video-index0"),
-}
-WRIST_DEV = WRIST_DEV_BY_ARM["right"]
+# 设备**不写死在代码里**：by-path 随机器/插口变化。配置来源（优先级）：
+#   ① 环境变量 LITE_WRIST_LEFT / LITE_WRIST_RIGHT；
+#   ② LITE_CAMERA_JSON（默认 ~/.calib/cameras.json）的 {"wrist": {"left": "...", "right": "..."}}。
+# 都没配就报错并列出当前 by-path 节点；左右归属用"只动一条臂、看哪台相机整幅画面在动"判定。
+def _device_cfg(arm):
+    v = os.environ.get(f"LITE_WRIST_{arm.upper()}")
+    if v:
+        return v
+    p = Path(os.environ.get("LITE_CAMERA_JSON",
+                            os.path.expanduser("~/.calib/cameras.json")))
+    try:
+        d = json.loads(p.read_text())
+        w = d.get("wrist") or {}
+        return w.get(arm) or w.get(f"{arm}_dev")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def wrist_device(arm="right"):
+    """按臂取腕相机设备节点：env > ~/.calib/cameras.json > 报错（附当前 by-path 候选）。"""
+    arm = "left" if arm == "left" else "right"
+    dev = _device_cfg(arm)
+    if dev:
+        return dev
+    cands = sorted(str(p) for p in Path("/dev/v4l/by-path").glob("*video-index0"))
+    raise RuntimeError(
+        f"未配置 {arm} 腕相机：设 LITE_WRIST_{arm.upper()}，或在 ~/.calib/cameras.json 写 "
+        f'{{"wrist": {{"{arm}": "<by-path>"}}}}。当前可用节点：{cands or "无"}；'
+        "左右归属用“只动该臂、看哪台相机画面整幅变化”判定，"
+        "可让 dsh 跑 scripts/identify_cameras.py（list → snap → 移臂 → snap → diff）。")
 MESH_DIR = _paths.mesh_dir()
 
 RIGHT = ["right_shoulder_pitch", "right_shoulder_roll", "right_shoulder_yaw",
@@ -80,26 +84,23 @@ LEFT = ["left_shoulder_pitch", "left_shoulder_roll", "left_shoulder_yaw",
 # 现在 left_gripper/tip 与右臂完全一致，**不再需要覆盖**。留 None 以便回退。
 LEFT_TIP_OVERRIDE = None
 
-# 腕相机内参 —— **1280x720**，来源 `config/wrist_camera_handeye.json`（19:27 重标）。
-#
-# ⚠️ 这里原先是旧 `camera_cal/right_wrist.yaml` 的 640x480 副本
-#    (fx=331.82 fy=332.06 cx=345.46 cy=227.14, rational_polynomial 8 参数)，
-#    而代码从来**没有**读过那个 yaml，所以旧值一直原样留在内存里 →
-#    与 1280 采集的实际像素尺度差 25%，`fx` 错就等于所有横向偏移按比例错。
-#
-# 现行值：手眼解算时对 fx 做过扫掠，±5% 内重投影误差平坦，取 530；
-#         主点取像素中心 (1279/2, 719/2)；畸变 5 参数 (k1 k2 p1 p2 k3)。
-# 左右**畸变系数不同**（两支镜头各自标定），主点/焦距相同。
+# 腕相机内参约定：标定与采集一律 1280x720（分辨率本身不是标定结果）。
 WRIST_W, WRIST_H = 1280, 720            # 腕相机标定与采集分辨率（约定：一律 1280x720）
 WRIST_BASE = (640, 480)                 # 下面各函数 roi / min_area 的**基准分辨率**
 
-# ⚠️ 这三个数是**占位值**（主点直接取像素中心），不是标定结果。
-# 实测用它算 pixel→world 偏差 95 mm（腕说 y=−0.343、头说 −0.438），
-# 因为左腕真实 cx=687.5 而这里写 639.5（差 48 px）。
-# 现在优先读标定文件；读不到才退回占位值。
-K_WRIST = np.array([[530.0, 0.0, 639.5],
-                    [0.0, 530.0, 359.5],
-                    [0.0, 0.0, 1.0]])
+
+class CalibMissing(RuntimeError):
+    """腕相机标定缺失：先跑 lite-camera-calibration，或设 LITE_HANDEYE_JSON。"""
+
+
+def handeye_json():
+    """腕相机标定文件（内参+外参同一批观测）：`LITE_HANDEYE_JSON` 优先。"""
+    v = os.environ.get("LITE_HANDEYE_JSON")
+    if v:
+        return Path(v).expanduser()
+    return Path(__file__).resolve().parents[1] / "config" / "wrist_camera_handeye.json"
+
+
 INTR_DIR = Path(os.environ.get("LITE_WRIST_INTR_DIR", str(_paths.out_dir() / "handeye_v2")))
 _INTR_CACHE = {}
 
@@ -109,64 +110,58 @@ def _intr_file(arm, w=WRIST_W, h=WRIST_H):
 
 
 def wrist_intr(arm="right"):
-    """**标定**的腕相机内参 (K, D)；文件缺失时退回占位值并标记 source。
+    """腕相机标定的内参 (K, D)：读标定文件，缺失/不完整则报错。
 
-    优先读 {arm}_intr_1280x720.json；它不在就退回硬编码常量（旧行为）。
+    标定文件 = `handeye_json()`（`LITE_HANDEYE_JSON` > `config/wrist_camera_handeye.json`）。
+    内参和外参是同一批观测解出来的，必须配套使用；也允许 `{arm}_intr_<w>x<h>.json`。
     """
     arm = "left" if arm == "left" else "right"
     if arm in _INTR_CACHE:
         return _INTR_CACHE[arm]
-    out = {"source": "placeholder", "K": K_WRIST.copy(), "D": wrist_D(arm)}
 
-    # ① 优先 `config/wrist_camera_handeye.json` —— 这是 `calib_apply` 写的**权威汇总**，
-    #    外参与内参是同一批观测解出来的，必须配套使用；只取外参不取内参会错配。
+    def _read(js):
+        it = ((js.get(arm) or {}).get("intrinsics") or {})
+        if all(k in it for k in ("fx", "fy", "cx", "cy")):
+            K = np.array([[float(it["fx"]), 0.0, float(it["cx"])],
+                          [0.0, float(it["fy"]), float(it["cy"])],
+                          [0.0, 0.0, 1.0]], float)
+            D = np.asarray(it.get("D") or [], float).reshape(-1)
+            if D.size >= 4:
+                return K, D
+        return None
+
+    hp = handeye_json()
     try:
-        hp = Path(__file__).resolve().parents[1] / "config" / "wrist_camera_handeye.json"
-        if not hp.exists():
-            hp = _paths.pkg_dir() / "config" / "wrist_camera_handeye.json"
-        if hp.exists():
-            it = (json.loads(hp.read_text()).get(arm) or {}).get("intrinsics") or {}
-            if all(k in it for k in ("fx", "fy", "cx", "cy")):
-                K = np.array([[float(it["fx"]), 0.0, float(it["cx"])],
-                              [0.0, float(it["fy"]), float(it["cy"])],
-                              [0.0, 0.0, 1.0]], float)
-                D = np.asarray(it.get("D") or [], float).reshape(-1)
-                if D.size >= 4:
-                    out = {"source": f"{hp.name}:{arm}", "K": K, "D": D}
+        got = _read(json.loads(hp.read_text())) if hp.exists() else None
+        if got:
+            out = {"source": str(hp), "K": got[0], "D": got[1]}
+            _INTR_CACHE[arm] = out
+            return out
     except Exception:  # noqa: BLE001
         pass
 
-    # ② 退回 handeye_v2/{arm}_intr_1280x720.json
-    pth = _intr_file(arm)
-    if out["source"] == "placeholder":
-        try:
-            if pth.exists():
-                js = json.loads(pth.read_text())
-                K = np.asarray(js["K"], float)
-                D = np.asarray(js["D"], float).reshape(-1)
-                if K.shape == (3, 3) and D.size >= 4:
-                    out = {"source": str(pth), "K": K, "D": D}
-        except Exception:  # noqa: BLE001
-            pass
-    _INTR_CACHE[arm] = out
-    return out
-D_WRIST_L = np.array([-0.27847976839324, 0.06405740263587145, -0.0007458858272778555,
-                      0.003185980044129263, -0.005975603161633112])
-D_WRIST_R = np.array([-0.2612796910201515, 0.05177515541759248, 0.0028159860032358373,
-                      -0.0057605705940233865, -0.0040691466364089395])
-D_WRIST = {"left": D_WRIST_L, "right": D_WRIST_R}   # 按臂取；不要当数组直接用
-
-
-def wrist_D(arm="right"):
-    """按臂取畸变系数：**优先用标定文件**里的 D，缺文件才回退硬编码值。"""
-    arm = "left" if arm == "left" else "right"
     pth = _intr_file(arm)
     try:
         if pth.exists():
-            return np.asarray(json.loads(pth.read_text())["D"], float).reshape(-1)
+            js = json.loads(pth.read_text())
+            K = np.asarray(js["K"], float)
+            D = np.asarray(js["D"], float).reshape(-1)
+            if K.shape == (3, 3) and D.size >= 4:
+                out = {"source": str(pth), "K": K, "D": D}
+                _INTR_CACHE[arm] = out
+                return out
     except Exception:  # noqa: BLE001
         pass
-    return D_WRIST.get(arm, D_WRIST_R)
+
+    raise CalibMissing(
+        f"缺少 {arm} 腕相机内参：{hp} 不存在或没有 intrinsics。"
+        "先跑 lite-camera-calibration（calib_capture → calib_solve → calib_apply），"
+        "或设 LITE_HANDEYE_JSON 指向已有标定文件。")
+
+
+def wrist_D(arm="right"):
+    """按臂取畸变系数（来自标定文件；不再有代码内常量）。"""
+    return wrist_intr(arm)["D"]
 
 
 # ------------------------------------------------------------------ 数学小工具
@@ -581,12 +576,9 @@ def detect_foam_head(color, depth, K, roi=(210, 490, 266, 470),
 
 # ------------------------------------------------------------------ 腕相机
 def wrist_K(w=WRIST_W, h=WRIST_H, arm="right"):
-    """按**实际图像尺寸**给出腕相机内参（**优先用标定值**，按臂区分）。
+    """按**实际图像尺寸**给出腕相机内参（来自标定文件，按臂区分）。
 
-    原来返回的是硬编码占位值（cx=639.5），而左腕标定值是 687.5，
-    光主点就差 48 px —— 在 15 cm 距离、掠射角下 pixel→world 会偏 90 mm 以上。
-    现在优先读 `LITE_WRIST_INTR_DIR/{arm}_intr_1280x720.json`；
-    分辨率不同时按各轴比例同步缩放焦距**和主点**（不是把主点挪到图像中心）。
+    分辨率与标定不同时，按各轴比例同步缩放焦距**和主点**（不是把主点挪到图像中心）。
     """
     intr = wrist_intr(arm)
     K = np.asarray(intr["K"], float).copy()
@@ -603,9 +595,9 @@ def grab_wrist(out_path=None, warm=12, width=WRIST_W, height=WRIST_H, arm=None, 
     """抓一帧腕相机。默认按标定分辨率 1280x720 请求，并**回报实际尺寸**。
 
     设备若给不出请求的分辨率，`wrist_K()` 会按实际尺寸换算内参，不会静默用错焦距。
-    `arm` 用于选设备（见 `WRIST_DEV_BY_ARM`，左右映射待核实）；`dev` 可直接指定节点。
+    `arm` 用于选设备（`wrist_device()`：env / ~/.calib/cameras.json）；`dev` 可直接指定节点。
     """
-    dev = dev or WRIST_DEV_BY_ARM.get(arm, WRIST_DEV)
+    dev = dev or wrist_device(arm or "right")
     cap = cv2.VideoCapture(dev, cv2.CAP_V4L2)
     if not cap.isOpened():
         raise RuntimeError(f"cannot open {dev}")
@@ -751,7 +743,7 @@ def lateral_from_edges(img, qr, kin, u0, u1, v, width_m):
     与 `wrist_offset` 的根本差别：
       * `wrist_offset` 把像素射线与 **z=z_plane 水平面**求交，隐含"目标顶面是水平面、
         且所点的像素恰好落在该平面上"。侧抓 pre 位腕相机几乎贴着该平面掠射：实测
-        150 px 的点选误差放大成 194 mm 世界误差（可乐罐事故）；
+        150 px 的点选误差会被放大成 194 mm 世界误差；
         斜放的瓶子、圆顶、袋子则连平面假设都不成立。
       * 这里只用物体**自身的已知物理宽度**和左右两条轮廓边，在相机系里解出
         "到轴线的距离 + 轴线的方向"：

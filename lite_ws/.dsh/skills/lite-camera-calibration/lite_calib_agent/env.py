@@ -108,7 +108,14 @@ def run(args):
     # 5. 腕相机设备节点 --------------------------------------------------
     try:
         perc = core.perception()
-        devs = dict(perc.WRIST_DEV_BY_ARM)
+        # 设备不在代码里写死：env LITE_WRIST_LEFT/RIGHT 或 ~/.calib/cameras.json
+        devs = {}
+        for _arm in ("left", "right"):
+            try:
+                devs[_arm] = perc.wrist_device(_arm)
+            except Exception as exc:  # noqa: BLE001
+                checks.append(_item(f"{_arm} 腕相机", False,
+                                    f"未配置：{exc}"))
         state = "不强制，看机械臂姿态；覆盖不足时采到的视角会被自动跳过"
         for arm, dev in devs.items():
             ok = Path(dev).exists()

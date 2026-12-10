@@ -110,7 +110,7 @@
 
 | # | 测试 | 结果 | 结论 |
 |---|---|---|---|
-| 4.6 | 腕相机内参/外参 | `wrist_camera_handeye.json`：左 fx 526.732/cx 783.665，右 fx 550.715/cx 685.039；URDF 与 dsh_calib_1 一致 | 通过（与标定文件一致） |
+| 4.6 | 腕相机内参/外参 | 标定文件的内参与 URDF 的左右腕相机 joint 一致 | 通过（与标定文件一致） |
 | 4.7 | 头相机世界 z（带 RGB 光心偏移） | 小型回转体目标 z_top=**0.451 m** | 与腕链不符 |
 | 4.8 | 头相机世界 z（去偏移） | 小型回转体目标 z_top=**0.520 m**；腕链三角化顶面 ≈**0.533 m**（差 13 mm） | 去偏移正确；偏移把 z 压低 **69 mm** |
 | 4.9 | 修正落地 | `HEAD_OPTICAL_OFFSET=None`（备份原文件） | 通过；SKILL/reference 已记录该坑 |
@@ -180,7 +180,7 @@
 | # | 测试 | 结果 | 结论 |
 |---|---|---|---|
 | 7.1 | ROS domain | 栈/相机在 42；当时 `run_grab_flow.sh` 无闸门，agent 依“在跑节点都在 42”直接沿用，未弹窗 | **流程漏项**；已加脚本闸门（空/不一致/多 domain 拒绝，见 SKILL §0.0①） |
-| 7.2 | 腕内参与 rms | left fx 526.732/fy 556.057/cx 783.665/cy 383.124、rms 2.07；right fx 550.715/fy 555.652/cx 685.039/cy 318.802、rms 1.865（1280×720） | 通过 |
+| 7.2 | 腕内参与 rms | 左右内参（1280×720）与 rms 均取自当次标定文件，未在本仓库记录数值 | 通过 |
 | 7.3 | 腕外参 | perception 实际 URDF `src/Lite_IK_node/config/model/lite_000_asm.urdf` 的左右 `*_wrist_camera_joint` 与 `config/wrist_camera_handeye.json` 一致 | 通过 |
 | 7.4 | 头外参 | `HEAD_OPTICAL_OFFSET=None`；头 xy 实测仍偏 ~(40,20) mm，只当初值 | 通过（按既有判据） |
 

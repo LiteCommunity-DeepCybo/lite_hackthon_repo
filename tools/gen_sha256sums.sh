@@ -27,7 +27,9 @@ if [[ "${1:-}" == "-c" ]]; then
 fi
 
 tmp="$(mktemp)"
-trap 'rm -f "$tmp"' EXIT
+raw="$(mktemp)"
+ign="$(mktemp)"
+trap 'rm -f "$tmp" "$raw" "$ign"' EXIT
 
 {
   printf '%s\n' README.md version.json DELIVERY.md delivery.json DEPENDENCIES.md LICENSE
@@ -37,7 +39,16 @@ trap 'rm -f "$tmp"' EXIT
     ! -path '*/.git/*' \
     ! -path '*/.pytest_cache/*' \
     ! -name '*.pyc'
-} > "$tmp"
+} > "$raw"
+
+# 排除被 git 忽略的本地文件（skill 自己的 .gitignore：vision.env.local、*handeye*.json、
+# *_wrist.yaml、*.bak、grasp_runs/ 等），避免清单与 git 跟踪文件不一致。
+if git -C "$WORKSPACE" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  git -C "$WORKSPACE" ls-files -o -i --exclude-standard > "$ign" 2>/dev/null || true
+  grep -vFxf "$ign" "$raw" > "$tmp" || true
+else
+  cp "$raw" "$tmp"
+fi
 
 LC_ALL=C sort -o "$tmp" "$tmp"
 xargs -d '\n' sha256sum < "$tmp" > SHA256SUMS

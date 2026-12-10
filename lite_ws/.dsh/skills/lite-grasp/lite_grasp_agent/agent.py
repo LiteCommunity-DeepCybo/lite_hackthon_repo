@@ -47,7 +47,7 @@ def run_once(tilt=50.0, pre_dz=0.10, y_bias=0.0, dry_run=False, keep=False,
         report["service"] = ensure_service()
         try:
             P.start()
-            # 夹爪自检（事故后必做）：确认能按归一化开度张开、
+            # 夹爪自检（必做）：确认能按归一化开度张开、
             # 且力反馈闭爪能停住。不自检就抓 = 拿 3D 打印件当保险丝。
             gp = P.gripper_precheck(arm="right")
             report["gripper_precheck"] = gp

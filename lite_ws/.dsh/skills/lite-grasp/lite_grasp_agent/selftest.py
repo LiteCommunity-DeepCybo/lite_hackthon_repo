@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""规则自检：把 四次失败固化成**可执行的断言**（不连硬件、不动臂）。
+"""规则自检：把抓取规则固化成**可执行的断言**（不连硬件、不动臂）。
 
     python3 -m lite_grasp_agent.selftest
 
 为什么是自检而不是文档：规则只有跑得起来才不会被下一个会话绕过。
-每条断言都对应一次真实事故，注释里写了事故现场的数字。
+事故背景与现场证据见 references/INCIDENTS.md。
 """
 from __future__ import annotations
 
@@ -22,17 +22,14 @@ BOAT_EXTENT_Y = 0.054
 
 
 def check_container_guard():
-    """事故①：盒内衬上的船被当成盒外散船抓 → top 兜底盲扫 → 把真目标扫下桌。"""
+    """容器内目标必须被判定为“在容器内”并拒绝，盒外目标不得误判。"""
     assert in_any_container(INSIDE_BOAT, [BOX]) is not None, "盒内目标必须被判定为在容器内"
     assert in_any_container(OUTSIDE_BOAT, [BOX]) is None, "盒外目标不能被误判成在容器内"
     return "容器内目标拒绝：OK"
 
 
 def check_release_window():
-    """事故②：投放窗口用"指尖到内缘的绝对距离"，在只差 10 mm 时拒投了本该成功的一投。
-
-    实测：tip_y=-0.553（离内缘 -0.568 差 15 mm）投下去**进盒**，overlap≈13%。
-    """
+    """投放窗口按重叠比例判定：接近内缘的成功投法不能被拒，几乎全在盒外必须拒。"""
     w = PL.release_window_y(CONTAINER_Y, BOAT_EXTENT_Y)
     assert w["tip_y_max"] >= -0.553, f"窗口 {w['tip_y_max']} 过严：会拒掉实测成功过的 -0.553"
     assert PL._overlap_frac(CONTAINER_Y, -0.553, BOAT_EXTENT_Y) >= 0.10, "实测成功点应满足最小重叠"
@@ -42,7 +39,7 @@ def check_release_window():
 
 
 def check_grasp_bite():
-    """事故③：矮物体固定吃 8 mm，指垫全在物体上方 → 连续空夹。"""
+    """矮物体 bite 必须落在物体上部，且指骨不得压到台面。"""
     tgt = {"z_top": 0.4796, "height_m": 0.047, "z_table": 0.4425}
     bite = grasp_bite(tgt)
     assert 0.015 < bite < 0.047, f"14~48 mm 的船应吃到物体上部，实得 {bite*1000:.1f} mm"
@@ -58,14 +55,14 @@ def check_grasp_bite():
 
 
 def check_cartesian_continuity():
-    """事故④：关节线性插值下探时指尖横向甩 44 mm，没人发现 → 靠推进才把物体带倒。"""
+    """笛卡尔直线段：关节连续、指尖横向偏差≈0，超出工作空间必须报不可达。"""
     kin = Kin(arm="right")
     q0 = np.array([0.43, 1.05, -0.10, 1.81, -0.47, -0.18, 0.02])
     p0, R = kin.fk(q0)
     # 竖直下探 5 cm：A 必须给出"直线 + 关节连续"的通过结论
     line = PL.cartesian_line(kin, R, q0, p0, p0 + np.array([0, 0, -0.05]))
     assert line["ok"], f"竖直下探不该失败：{line['reason']}"
-    # 指尖在直线上的横向偏差必须是 0（这就是当初甩 44 mm 的原因）
+    # 指尖在直线上的横向偏差必须是 0
     dev = max(float(np.hypot(pt[0] - p0[0], pt[1] - p0[1])) for pt in line["points"])
     assert dev < 0.001, f"竖直段横向偏差 {dev*1000:.1f} mm"
     # 明显超出工作空间的目标必须被判不可达，并给出边界
@@ -76,10 +73,7 @@ def check_cartesian_continuity():
 
 
 def check_descent_chunking():
-    """事故⑤：下探只发一个关节目标 → 运控关节空间插值 → 指尖鼓出 24.5 mm，推着目标走。
-
-    用户现场："对位挺准，但会推着目标往前挪一点才抓住"。
-    """
+    """下探必须分段发目标：单个关节目标会被运控按关节空间插值，指尖鼓出、推着目标走。"""
     from .pipeline import ARM_DEMO, make_orientation
     kin = Kin(arm="right")
     zc, gz, cx, cy = 0.4796, 0.4585, -0.0915, -0.4626

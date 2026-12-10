@@ -60,8 +60,39 @@ PKG = (os.environ.get("LITE_GRASP_PKG")
 OUT = os.environ.get("LITE_GRASP_OUT", os.path.join(WS, "grasp_runs"))
 HANDEYE = os.environ.get("LITE_HANDEYE_JSON",
                          os.path.join(PKG, "config/wrist_camera_handeye.json"))
-URDF = os.environ.get("LITE_URDF",
-                      os.path.join(WS, "src/Lite_IK_node/config/model/lite_000_asm.urdf"))
+
+
+def _pick_urdf():
+    """URDF 路径：`LITE_URDF` 显式优先；否则按候选挑第一个存在的。
+
+    候选表只在 `lite_grasp_agent/paths.py` 维护一处；URDF 的交付位置会变，
+    写死一条会让 §0.5 的 #5/#6 误判失败（INC-33）。包不可导入时按文件名兜底。
+    """
+    v = os.environ.get("LITE_URDF")
+    if v:
+        return v
+    rels = ()
+    try:
+        if PKG not in sys.path:
+            sys.path.insert(0, PKG)
+        from lite_grasp_agent.paths import URDF_REL_CANDIDATES
+        rels = tuple(URDF_REL_CANDIDATES)
+    except Exception:  # noqa: BLE001  包不可导入：仍要能给检查一个路径
+        pass
+    for rel in rels:
+        cand = os.path.join(WS, rel)
+        if os.path.exists(cand):
+            return cand
+    import glob
+    hits = sorted(glob.glob(os.path.join(WS, "src", "**", "lite_000_asm.urdf"),
+                            recursive=True))
+    if hits:
+        return hits[0]
+    return os.path.join(WS, rels[0] if rels else
+                        "src/Lite_IK_node/config/model/lite_000_asm.urdf")
+
+
+URDF = _pick_urdf()
 ARCHIVE = os.environ.get("LITE_CALIB_ARCHIVE", "")
 CALIB_ROOT = os.environ.get("LITE_CALIB_ROOT", os.path.expanduser("~/.calib"))
 INDEX = os.environ.get("LITE_CALIB_INDEX", os.path.join(CALIB_ROOT, "INDEX.md"))
@@ -409,13 +440,55 @@ def calib_check():
     return ok, items, reasons
 
 
+def ask_calib_choice(prompt):
+    """§0.5 三选一：去标定 / 用现有内参继续 / 结束。
+
+    用 `--list --radiolist`（exit 0 = 选中，1 = 取消/关闭），保证“用现有内参继续”
+    在 GUI 上可选，而不是只能靠 CLI `--keep-existing`（INC-31）。
+    """
+    r = subprocess.run(
+        ["zenity", "--list", "--radiolist", "--hide-header",
+         "--title", "标定数据检查（§0.5）",
+         "--text", prompt + "\n\n选一种处理方式：",
+         "--column", "", "--column", "处理方式",
+         "TRUE", "去标定（先跑 lite-camera-calibration）",
+         "FALSE", "用现有内参继续（override）",
+         "FALSE", "结束（不抓取）",
+         "--print-column=2"],
+        capture_output=True, text=True)
+    if r.returncode != 0:
+        return None
+    out = (r.stdout or "").strip()
+    if "去标定" in out:
+        return "goto-calib"
+    if "现有" in out:
+        return "existing-forced"
+    return None
+
+
+def calib_handoff(reasons, items=None):
+    """标定不通过时**唯一**的交接出口：打印“按标定 skill 执行”+ next 字段，返回 5。
+
+    `calib` 与 `ensure` 两个子命令共用，退出码与 `next` 字段保持一致（INC-31）。
+    """
+    print("[preflight] 需要先标定：按 lite-camera-calibration skill 执行"
+          "（calib_env_check → calib_capture → calib_solve/verify → calib_apply），"
+          "完成后重跑 scripts/preflight.sh ensure。", file=sys.stderr)
+    payload = {"ok": False, "stage": "calib", "reasons": reasons,
+               "next": "lite-camera-calibration"}
+    if items is not None:
+        payload["items"] = items
+    print(json.dumps(payload, ensure_ascii=False), file=sys.stderr)
+    return 5
+
+
 def calib_gate(no_gui, keep_existing=False):
     """§0.5 不通过时的唯一出路：让用户确认是否**先按标定 skill 标定**。
 
     返回 override：
       existing-ok      通过
-      goto-calib       用户选择“先标定” → 调用方 exit 5，转 lite-camera-calibration
-      existing-forced  仅 --keep-existing（必须由用户在对话里明确要求），不弹窗
+      goto-calib       用户选择“先标定” → 调用方 calib_handoff() + exit 5
+      existing-forced  用户选择“用现有内参继续”（弹窗第三项或 --keep-existing）
       ask-user         无 GUI：打印同样提示，等用户显式回复
       None             用户选择“否/结束”
     """
@@ -432,13 +505,7 @@ def calib_gate(no_gui, keep_existing=False):
               f"\n  {prompt}\n  无 GUI：请显式回复 yes/no（不默认继续；yes=按标定 skill 标定）。",
               file=sys.stderr)
         return False, items, reasons, "ask-user"
-    r = subprocess.run(
-        ["zenity", "--question", "--title", "标定数据检查（§0.5）",
-         "--text", prompt, "--ok-label", "是，先标定", "--cancel-label", "否，结束"],
-        capture_output=True, text=True)
-    if r.returncode == 0:
-        return False, items, reasons, "goto-calib"
-    return False, items, reasons, None
+    return False, items, reasons, ask_calib_choice(prompt)
 
 
 def write_pf(dom, src, calib_ok, items, override, can=None):
@@ -534,8 +601,21 @@ def main(argv):
         return 0
     if cmd == "calib":
         ok, items, reasons, override = calib_gate(no_gui, keep)
-        jprint({"ok": ok, "items": items, "reasons": reasons, "override": override})
-        return 0 if ok else 2
+        if ok:
+            jprint({"ok": True, "items": items, "reasons": reasons, "override": override})
+            return 0
+        if override in ("goto-calib", "ask-user"):
+            # 用户选了“先标定”（或无人界面需显式回复）：与 ensure 同一条交接出口
+            return calib_handoff(reasons, items)
+        jprint({"ok": False, "stage": "calib", "items": items, "reasons": reasons,
+                "override": override})
+        if override == "existing-forced":
+            print("[preflight] 标定检查未通过，但用户选择用现有内参继续"
+                  "（override=existing-forced）。", file=sys.stderr)
+        else:
+            print("[preflight] 标定检查未通过且用户选择结束：拒绝继续（§0.5）。",
+                  file=sys.stderr)
+        return 4
     if cmd == "can":
         c = can_ensure(bring_up="--no-bring" not in args)
         jprint(c)
@@ -555,22 +635,20 @@ def main(argv):
                 return 6
             print(pf["domain"])
             return 0
+        # 先查标定、再解析 domain：标定不通过时要立刻给出“先标定”的选项，
+        # 而不是先被 domain 闸门（exit 3）挡住（新机器上 domain 往往也还没设）（INC-31）。
+        ok, items, reasons, override = calib_gate(no_gui, keep)
+        if override is None:
+            print(json.dumps({"ok": False, "stage": "calib", "reasons": reasons},
+                             ensure_ascii=False), file=sys.stderr)
+            print("[preflight] 标定检查未通过且用户选择结束：拒绝启动（§0.5）。",
+                  file=sys.stderr)
+            return 4
+        if override in ("goto-calib", "ask-user"):
+            return calib_handoff(reasons)
         dom, src = resolve_domain(args, no_gui, cli_domain, phase, fresh)
         if dom is None:
             return 3
-        ok, items, reasons, override = calib_gate(no_gui, keep)
-        if override is None:
-            print(json.dumps({"ok": False, "stage": "calib", "domain": dom,
-                              "reasons": reasons}, ensure_ascii=False), file=sys.stderr)
-            return 2
-        if override in ("goto-calib", "ask-user"):
-            print("[preflight] 需要先标定：按 lite-camera-calibration skill 执行"
-                  "（calib_env_check → calib_capture → calib_solve/verify → calib_apply），"
-                  "完成后重跑 scripts/preflight.sh ensure。", file=sys.stderr)
-            print(json.dumps({"ok": False, "stage": "calib", "domain": dom,
-                              "reasons": reasons, "next": "lite-camera-calibration"},
-                             ensure_ascii=False), file=sys.stderr)
-            return 5
         c = can_ensure(bring_up=True)
         if not c["ok"]:
             print(json.dumps({"ok": False, "stage": "can", "domain": dom,

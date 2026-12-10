@@ -456,8 +456,8 @@ def main():
             except Exception as exc:  # noqa: BLE001
                 j({"park_idle_arm": {"arm": _other, "ok": False,
                                      "error": f"{type(exc).__name__}: {exc}"}})
-        # 事故修复：tri 换臂后，新臂可能从没 demo 过（还停在 hang），
-        # 若直接 home_before=False 从 hang jpath 到 pre 会扫桌子。必须先 demo 新臂。
+        # tri 换臂后，新臂可能还停在 hang；从 hang 直接 jpath 到 pre 会扫桌子，
+        # 必须先 demo 新臂。
         if arm in ("left", "right") and st.get("demo_arm") != arm:
             P.ensure_running()
             _hd = P.home(hang=False, arms=(arm,))
@@ -537,9 +537,8 @@ def main():
                         _args += ["--exclude", sys.argv[_ei + 1]]
                 _pr = subprocess.run(_args, capture_output=True,
                                      text=True, timeout=300, env=_env)
-                # 优先读 side_grasp 落盘的完整报告，stdout 只作兜底。
-                # 旧实现只解析 stdout 的最后一行，而 side_grasp 退出时会 SIGABRT、
-                # 报告又被 [:3000] 截断 → 一次物理成功的抓取被判 ok=false。
+                # 优先读 side_grasp 落盘的完整报告，stdout 只作兜底：
+                # stdout 可能被截断或进程异常退出，不能作为唯一判据。
                 _rp = os.path.join(OUT, "flow_side", "last_report.json")
                 r = {}
                 if os.path.exists(_rp) and os.path.getmtime(_rp) >= _t0 - 1.0:
@@ -608,7 +607,7 @@ def main():
             P._jpath_move([0, 0, -moved], 2.5, "dasw_back", arm=arm)
         j({"sweep": out, "z_top": z_top})
     # ⑧ 投放（补进流程：原来 §9 到 ⑦ 就结束，投放只能临时拼脚本，
-    #     流程外操作正是事故土壤）
+    #     流程外操作不可控）
     elif ph == "place":
         arg = sys.argv[2] if len(sys.argv) > 2 else None
         if not arg:

@@ -824,7 +824,7 @@ def descend_joint(pl, target, img_dir=None, measure_fn=None, timeout=None, arm="
 
 
 # ------------------------------------------------------------------ 夹爪
-# 事故后的约定（别再改回去）：
+# 夹爪约定：
 #   * **开**：位置模式，开度直接用 API 的归一化 u∈[0,1]（0=闭合，1=全开）；
 #     板端 `gripper_open()` 带"跟不上就卸力"守护，卡住会立刻把目标应回实测值。
 #   * **关**：**力反馈**，小步下压，一接触（走不动或力上升）就停，目标改成实测值 + 极小预载，
@@ -1253,9 +1253,8 @@ def _side_grasp_solutions(target, arm, tilts=(70, 65, 60, 75, 80, 55, 50, 40, 30
                 R_, quat, info = make_orientation(oa_i, tilt, s)
                 a = np.asarray(info["approach"], float)
                 gp = np.array([cx, cy, gz])
-                # 用户指出：pre 离目标太近（只后退 9cm、抬高 2.3cm），
-                # 张开的夹爪指头会直接怼到目标上（实测把罐子碰下桌）。
-                # 后退到 13cm，且保证 pre 至少比 grasp 高 5cm。
+                # pre 沿 approach 后退 13 cm，且至少比 grasp 高 5 cm：
+                # 退得太近（9 cm/2.3 cm）张开的指头会直接怼上目标。
                 _BACK = 0.13
                 pp = gp - a * _BACK
                 if pp[2] < gp[2] + 0.05:
@@ -1318,8 +1317,8 @@ def choose_arm(target, prefer=None):
 def pick_arm_for_demo(target, opening_mm=83.0):
     """**只选臂**，不定方式（方式留到三角化之后、用校正过的 xy 再定）。
 
-    用户指出：原来第②步就用头相机那个偏 5 cm 的 xy 去判侧/顶，判废了直接
-    `no_feasible_combo` 卡死，连三角化都走不到。这里只回答"哪条臂送 demo 更靠谱"：
+    头相机给的 xy 有 5 cm 量级误差，不能用来判侧/顶：那一步判废会直接
+    `no_feasible_combo`、连三角化都走不到。这里只回答"哪条臂送 demo 更靠谱"：
     对每条臂在一组 tilt 上解 pre 位 IK，取最小残差比较**可达性**，不看饱和、不看方式。
     """
     zt = float(target["z_top"])
@@ -1706,8 +1705,7 @@ def probe_throw(container, arm="left", obj_extent_y=0.08, rim_z=None,
     def lowest_z(x, y):
         """在 [rim+zmin, rim+zmax] 里从低到高找**能到 y 的最低 z**（低放更稳，不能到返回 None）。
 
-        旧实现先要求**最高档** z 可达再二分：可"够得着"的高度区间是有限的，最高档往往正好
-        超出臂的可达高度，于是一个点都不试、整片报"不可达"。改成自下而上扫，命中即返回。
+        可达高度是有限区间，先要求最高档会整片报"不可达"；自下而上扫、命中即返回。
         """
         zs = np.arange(rim_z + z_clear_min, rim_z + z_clear_max + 1e-9, 0.01)
         for z in zs:
@@ -2068,9 +2066,8 @@ def place_on_block(base_xy, z_base, offset_m, arm="left", gap_m=0.004,
                          "停在当前高度，不 goto demo / 不水平移动")
         return rep
     # 收手三步之三（SKILL §0.4）：水平移开之后**回 demo 观察位**。
-    # 用户指出：旧版只做到“抬+移开”就返回，臂悬在工作区上方；
-    # 下一轮 demo 只动“被选中的那条臂”，另一条就一直不归位。这里补上，
-    # 并且**先抬后撤再 demo**，路径净空（demo 在桌沿之后）。
+    # 只做到“抬+移开”会把臂留在工作区上方，下一轮 demo 又只动被选中的臂，
+    # 另一条就不归位。**先抬后撤再 demo**，路径净空（demo 在桌沿之后）。
     try:
         rep["demo"] = home(hang=False, arms=(arm,)).get("goto_demo", {}).get(arm)
     except Exception as exc:      # noqa: BLE001
@@ -2259,17 +2256,10 @@ def grasp_side_arm(target, arm, img_dir=None, dry_run=False, open_u=1.0,
     _vision_abort = None
     if vision in ("cloud", "board", "tri") and uv_hint and img_dir is not None:
         try:
-            # ===== 重写：换测量基准 + 修"自洽盲走"（可乐罐事故后）=====
-            # 图像复盘（run_1795148030 的 side_vision0/1/2）：
-            #   vision0 罐心 u=489（夹爪中轴 683）→ 实测 lateral=77 mm（**这个测量是对的**）
-            #   vision1 走完 77 mm 后罐心 u=661 → 已经**正对夹爪**，本该就此下探
-            #   vision2 又走 79 mm → 罐心 u=800，罐子被左指扫倒
-            # 根因不是测量错，是**循环每轮复用同一个 uv**：腕相机是 eye-in-hand，
-            # 臂走多少，同一个像素读出来的世界点就走多少 → lateral 恒 77→79→77，
-            # |lateral| 永远不为 0，于是三轮朝同一方向盲走 18 cm。
-            # 新逻辑：**世界点只解一次**，之后按这个固定世界目标算残余 → 单调递减，
-            # 再加一条"发出去没明显下降就停手"的保护，物理上不可能再盲走。
-            # 测量基准同时可切：bbox（双边+已知宽度，不做平面求交，通用）或单点 uv（兼容）。
+            # 居中循环必须用**固定的世界点**：eye-in-hand 下每轮重解 uv，臂动多少世界点
+            # 就跟着动多少，lateral 不降反增，会朝同一方向盲走（INC-01）。世界点只解一次，
+            # 再加"发出去没明显下降就停手"的保护。
+            # 测量基准可切：bbox（双边+已知宽度，不做平面求交，通用）或单点 uv（兼容）。
             if vision == "tri":
                 # 固化：**规划已经完成**（臂/方式都定了），这里只做测量。
                 # 三角化只用 内参 + 外参旋转 + FK 光心，不碰外参平移（头相机 xy 差 5~6 cm
@@ -2339,10 +2329,8 @@ def grasp_side_arm(target, arm, img_dir=None, dry_run=False, open_u=1.0,
                 _n = float(np.linalg.norm(_ax))
                 _ax = _ax / _n if _n > 1e-9 else np.array([1.0, 0.0])
                 _sh = (float(lm) / 1000.0) * _ax
-                # 关键修正：**横移前必须先抬到 z_top 之上**。
-                # pre 高度对高物体（可乐罐 147 mm）正好在罐口 —— 本次实测指尖 0.5541
-                # 比罐顶 0.5581 还低 4 mm，任何横移都是贴着罐口横扫，罐子直接被推走
-                # （两次事故都是这个机制，不是测量错）。
+                # **横移前必须先抬到 z_top 之上**：pre 高度对高物体可能低于顶面，
+                # 此时横移会贴着目标顶部扫过、把目标推走（INC-21）。
                 _pt0, _ = kin.fk(np.asarray(state()[arm], float))
                 _z_safe = max(float(target["z_top"]) + 0.05, float(_pt0[2]))
                 _lift = float(_z_safe - _pt0[2])
@@ -3616,10 +3604,8 @@ def descend_until_contact(arm="left", step_mm=6.0, max_steps=12, stall_mm=4.0,
                           backoff_mm=3.0):
     """**接触下探**：一点点往下走，直到夹爪碰到东西。
 
-    旧版读 `rr["error"]`（字段名其实叫 `err`），所以每一步都读到 0、
-    永远判不出接触，还白走 14 步。现在**直接用 FK 实测下降量**判断：
-    命令降 step_mm 但实际只降了不到 40% ⇒ 被东西挡住了 ⇒ 接触。
-    这不依赖任何返回字段，也不依赖标定。
+    判据用 FK 实测下降量：命令降 step_mm、实际只降不到 40% ⇒ 被东西挡住 ⇒ 接触。
+    不依赖任何返回字段，也不依赖标定。
     """
     arm = "left" if arm == "left" else "right"
     kin = Kin(arm=arm)
@@ -3726,7 +3712,7 @@ def grasp(target, img_dir=None, tilt_deg=None, pre_dz=PRE_DZ, y_bias=0.0,
                     "combos": _combo.get("options")}
         arm, prefer = _best["arm"], _best["strategy"]
         pick = _combo
-    # **容器内目标直接拒绝**（事故）
+    # **容器内目标直接拒绝**
     hit_box = in_any_container(target, containers or target.get("container_boxes"))
     if hit_box is not None:
         return {"ok": False, "arm": arm, "rejected": "inside_container",
@@ -4081,7 +4067,7 @@ def head_freeze(img_dir=None, tag="head", jpeg_quality=92):
     """取一帧头相机并**冻结**（rgb jpg + depth npy 一起落盘）。
 
     冻结是关键：云端看得是这张图，板端算 3D 用的也必须是这张图的深度，
-    否则"框"和"深度"对不上（历史事故：用旧帧的框去套新帧）。
+    否则"框"和"深度"对不上（框和深度必须来自同一帧）。
     """
     import cv2
     from .perception import grab_head

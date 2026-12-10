@@ -20,7 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .perception import Kin, grab_head, head_extrinsics, K_WRIST  # noqa: F401
+from .perception import Kin, grab_head, head_extrinsics  # noqa: F401
 
 # 右臂的链（用于画骨架）
 CHAIN = ["right_shoulder_pitch_link", "right_shoulder_roll_link", "right_shoulder_yaw_link",

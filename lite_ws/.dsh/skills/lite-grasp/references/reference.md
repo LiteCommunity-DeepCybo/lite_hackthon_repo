@@ -23,7 +23,7 @@
 | `max_command_lead_rad` | **0.28**（原 0.15） | 必须与速度一起放宽，否则目标超前被削平 |
 | 下探分段 | `chunks=9`，段内 dur 自适应，段间 0.01 s | 6 cm 下探横偏 6 mm→3.7 mm |
 | `LITE_GRASP_OUT` | 默认 `<ws>/grasp_runs`（代码里是 `/root/grasp_runs`，板端软链） | 图/JSON 输出根目录 |
-| 相机 | 头 D435i 1280×720；腕 UVC 1280×720 | 腕按 **USB 拓扑 by-path** 绑定 |
+| 相机 | 头 D435i 1280×720；腕 UVC 1280×720 | 腕按 **USB 拓扑 by-path** 绑定，具体值按现场配置 |
 | 运动下发 | 旧 `motion_service` TCP 5599/50 Hz；新 `motion_server` MCP 8765/30 Hz | 两者**绝不能同时活** |
 | `ROS_DOMAIN_ID` | **不写死** | 用本机已设置值；未设置/与在跑节点不一致时弹窗确认（SKILL §0.0） |
 
@@ -39,8 +39,8 @@
   执行（`/gripper/command`，`position=[u]` 0..1）。`旧 gripper_mm = opening_m × 2 × 1000`。
   闭爪力阈值是**紧急兜底**：调高=放开兜底、夹得更死，空心薄壁容器会被夹烂。
 - **相机**：头 `/camera/camera/{color,aligned_depth_to_color}/image_raw` + `camera_info`；
-  腕直接 V4L2 by-path，**不要写死 `/dev/videoN`**。本机现行 `1.1` 左、`1.2` 右、`1.3` D435i；
-  X5 旧记录 1.2 左/1.4 右——以现场 by-path 为准。
+  腕直接 V4L2 by-path，**不要写死 `/dev/videoN`**。左右设备由 `LITE_WRIST_LEFT/RIGHT` 或
+  `~/.calib/cameras.json` 指定（不入库）；换机/换口后用“只动一条臂、看哪台相机画面整幅变化”重新判定。
 - **感知 ROI**：`grasp_target` 的 ROI/bbox 按 **640×480 基准**：`x_rgb=2·x_roi`、`y_rgb=2·y_roi−120`；
   返回的 `bbox_px` 才是 1280×720。bbox 宁可略松，但长条物体要框**主体**：把叶子/邻物算进去会虚增长短边
   （12-07 长条目标带附属物框短边 71.4 mm > 门限 71 被误判不可抓；只框主体 44.7 mm 可抓）。
@@ -91,7 +91,7 @@ DINO 平台锁定）；`grasp_servo_look`/`grasp_servo_move`（配合 servo_dino
 **2026-11-20 换 URDF 是“坐标乱跳”的总根源**，新旧只差 2 个 joint，但都是相机：
 
 ```
-head_camera_joint      旧: 0.0342, -0.1596, 1.0381   新: 0.0000035, -0.1035, 1.0000
+head_camera_joint      旧: 带人工偏移   新: 接近原厂（具体数值见该机 URDF，本仓库不记录）
                           (x −3.4cm, y +5.6cm, z −3.8cm, pitch +1.8°)
 left_wrist_camera_joint 旧: 11-18 标定值              新: 原厂值
 ```
@@ -120,8 +120,8 @@ left_wrist_camera_joint 旧: 11-18 标定值              新: 原厂值
 （只影响 `grasp_target` 报的 z）。
 
 **12-04 标定**：`dsh_calib_1`（eye-in-hand，15 s/位姿，YUV 1280×720）把腕外参/内参写入 URDF +
-`wrist_camera_handeye.json`；`dsh_calib_2`（world）给出头 world `[0.0136,−0.0629,1.0111]`、
-重复性 2 mm、与当时 URDF 差 29.1 mm，**只存档未写入**。
+标定文件；`dsh_calib_2`（world）给出头 world 外参（重复性 2 mm、与当时 URDF 差 29.1 mm），
+**只存档未写入**。具体数值是那台机器的结果，不写进本仓库。
 
 **12-05**：`dsh_calib_3` 用 D435i 深度+IMU 判定 CAD joint + RGB 光心并写入。12-07 现场用腕链三角化
 复核发现该偏移把世界 z 压低 69 mm（§4 #8），已把 `HEAD_OPTICAL_OFFSET` 置 `None`。
