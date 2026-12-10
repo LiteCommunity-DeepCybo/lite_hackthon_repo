@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.1",
   "ros_distribution": "jazzy",
   "machine": "x86_64",
   "os": "Ubuntu 24.04.4 LTS",

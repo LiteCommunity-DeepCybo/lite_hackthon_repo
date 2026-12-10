@@ -130,7 +130,7 @@ install_ros() {
   fi
 
   section "0/4 安装 ROS 2 Jazzy（$ROS_MIRROR）"
-  $SUDO apt-get update
+  $SUDO apt-get update -qq || fail "apt-get update 失败（见上方输出）。$(apt_diag)"
   $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y curl gnupg
   if [[ ! -f /usr/share/keyrings/ros-archive-keyring.gpg ]]; then
     curl -fsSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
@@ -140,7 +140,7 @@ install_ros() {
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] $ROS_MIRROR noble main" \
       | $SUDO tee "$list" >/dev/null
   fi
-  $SUDO apt-get update
+  $SUDO apt-get update -qq || fail "apt-get update 失败（见上方输出）。$(apt_diag)"
   $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y ros-jazzy-desktop ros-dev-tools \
     || fail "ROS 2 Jazzy 安装失败 —— 检查网络与 $ROS_MIRROR 是否可访问"
   quiet_source "$ROS_SETUP"
@@ -405,6 +405,21 @@ show_apt_source() {
   fi
 }
 
+apt_diag() {
+  {
+    echo "  检查网络 / DNS / 代理："
+    echo "    ping -c1 mirrors.ustc.edu.cn"
+    echo "    getent hosts mirrors.ustc.edu.cn || cat /etc/resolv.conf"
+    echo "    env | grep -i proxy"
+    echo "  当前 apt 源："
+    grep -hE '^(URIs|deb )' "$APT_SOURCES" /etc/apt/sources.list 2>/dev/null | sed 's/^/    /'
+  } >&2
+}
+
+apt_update() {  # 返回 0/非 0，不打印 apt 的冗长输出
+  $SUDO env DEBIAN_FRONTEND=noninteractive apt-get update -qq
+}
+
 ensure_ustc_apt_source() {
   if apt_source_is_ustc; then
     info "apt 源  : 已是中科大，跳过"
@@ -424,6 +439,22 @@ ensure_ustc_apt_source() {
     | $SUDO tee "$APT_SOURCES" >/dev/null \
     || { warn "写入 $APT_SOURCES 失败（继续使用现有源）"; return 0; }
   info "apt 源  : 已写入中科大（备份 $APT_SOURCES.bak）"
+
+  # 立即验证可用性；不可达就回退原源，避免后面出现“curl 没有可安装候选”这种误导弹错
+  if ! apt_update; then
+    warn "中科大源当前不可达（DNS / 网络 / 代理问题）"
+    if [[ -f "$APT_SOURCES.bak" ]]; then
+      warn "回退到原源：$APT_SOURCES.bak"
+      $SUDO cp -a "$APT_SOURCES.bak" "$APT_SOURCES"
+      if apt_update; then
+        info "apt 源  : 已回退原源，继续安装"
+      else
+        fail "apt-get update 仍然失败 —— 这台机器的 apt 源都不可用。$(apt_diag)"
+      fi
+    else
+      fail "apt-get update 失败，且没有备份可回退。$(apt_diag)"
+    fi
+  fi
 }
 
 # ---------------------------------------------------------------------------
@@ -442,7 +473,7 @@ fi
 
 if (( ! PREFLIGHT )); then
   ensure_ustc_apt_source
-  (( DRY_RUN )) || { $SUDO apt-get update -qq || info "apt-get update 失败，稍后重试"; }
+  (( DRY_RUN )) || { apt_update || info "apt-get update 失败，稍后重试（若持续失败看上面的源）"; }
 fi
 
 if [[ ! -f "$ROS_SETUP" ]]; then
