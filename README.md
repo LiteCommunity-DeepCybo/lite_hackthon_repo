@@ -4,7 +4,9 @@
 
 ## 安装
 
-**系统源固定为中科大**
+**系统源优先中科大**：不可达（DNS/网络/代理）时自动回退 **阿里云 → 清华 → 官方**，
+每个候选都跑一次 `apt-get update` 验证，采用第一个可用的；原源备份在
+`/etc/apt/sources.list.d/ubuntu.sources.bak`。`--preflight` 只读，只报告当前源与 DNS 状态。
 > 工作区请放在纯 ASCII 路径，中文目录会让 rosidl 构建失败；
 
 

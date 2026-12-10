@@ -56,8 +56,19 @@ INSTALL_ROS=0
 PREFLIGHT=0
 ROS_MIRROR="${ROS_MIRROR:-https://mirrors.ustc.edu.cn/ros2/ubuntu}"   # 中科大镜像（原 TUNA）
 APT_SOURCES="${APT_SOURCES:-/etc/apt/sources.list.d/ubuntu.sources}"   # 可用环境变量覆盖（测试/非常规安装）
-UBUNTU_MIRROR="${UBUNTU_MIRROR:-http://mirrors.ustc.edu.cn/ubuntu/}"  # 系统源固定中科大
+UBUNTU_MIRROR="${UBUNTU_MIRROR:-http://mirrors.ustc.edu.cn/ubuntu/}"  # 首选：中科大
 UBUNTU_SUITES="noble noble-updates noble-security"
+
+# 首选中科大；它解析不了/连不上时按顺序回退（都验证 apt-get update 可用才采用）
+# 格式：名称|Ubuntu 源|ROS 源（- 表示无）
+MIRROR_CANDIDATES=(
+  "中科大|http://mirrors.ustc.edu.cn/ubuntu/|https://mirrors.ustc.edu.cn/ros2/ubuntu"
+  "阿里云|https://mirrors.aliyun.com/ubuntu/|https://mirrors.aliyun.com/ros2/ubuntu"
+  "清华|https://mirrors.tuna.tsinghua.edu.cn/ubuntu/|https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu"
+  "官方|http://archive.ubuntu.com/ubuntu/|-"
+)
+APT_MIRROR_NAME=""
+APT_MIRROR_OK=0
 
 usage() {
   awk 'NR == 1 { next } /^[^#]/ { exit } !/^# =+$/ { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"
@@ -191,6 +202,9 @@ preflight() {
   fi
   info "locale  : $(locale 2>/dev/null | awk -F= '/^LANG=/{print $2; exit}')"
   show_apt_source
+  if ! getent hosts mirrors.ustc.edu.cn >/dev/null 2>&1; then
+    warn "DNS 解析不到 mirrors.ustc.edu.cn —— 正式安装会自动回退到阿里云/清华/官方"
+  fi
 
   # --- ROS / rosdep / 权限 ---
   if [[ -f "$ROS_SETUP" ]]; then
@@ -420,41 +434,52 @@ apt_update() {  # 返回 0/非 0，不打印 apt 的冗长输出
   $SUDO env DEBIAN_FRONTEND=noninteractive apt-get update -qq
 }
 
-ensure_ustc_apt_source() {
-  if apt_source_is_ustc; then
-    info "apt 源  : 已是中科大，跳过"
-    return 0
-  fi
-  if (( DRY_RUN )); then
-    info "将备份 $APT_SOURCES → $APT_SOURCES.bak 并写入中科大源（dry-run 不执行）"
-    return 0
-  fi
-  [[ -f "$APT_SOURCES" ]] && $SUDO cp -a "$APT_SOURCES" "$APT_SOURCES.bak" 2>/dev/null || true
+write_ubuntu_source() {  # $1=ubuntu 源
   printf '%s\n' \
     'Types: deb' \
-    "URIs: $UBUNTU_MIRROR" \
+    "URIs: $1" \
     "Suites: $UBUNTU_SUITES" \
     'Components: main restricted universe multiverse' \
     'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \
-    | $SUDO tee "$APT_SOURCES" >/dev/null \
-    || { warn "写入 $APT_SOURCES 失败（继续使用现有源）"; return 0; }
-  info "apt 源  : 已写入中科大（备份 $APT_SOURCES.bak）"
+    | $SUDO tee "$APT_SOURCES" >/dev/null
+}
 
-  # 立即验证可用性；不可达就回退原源，避免后面出现“curl 没有可安装候选”这种误导弹错
-  if ! apt_update; then
-    warn "中科大源当前不可达（DNS / 网络 / 代理问题）"
-    if [[ -f "$APT_SOURCES.bak" ]]; then
-      warn "回退到原源：$APT_SOURCES.bak"
-      $SUDO cp -a "$APT_SOURCES.bak" "$APT_SOURCES"
-      if apt_update; then
-        info "apt 源  : 已回退原源，继续安装"
-      else
-        fail "apt-get update 仍然失败 —— 这台机器的 apt 源都不可用。$(apt_diag)"
-      fi
-    else
-      fail "apt-get update 失败，且没有备份可回退。$(apt_diag)"
-    fi
+ensure_ustc_apt_source() {
+  # 只读/演练模式不碰系统
+  if (( DRY_RUN )); then
+    info "将按 中科大 → 阿里云 → 清华 → 官方 依次验证，采用第一个可用的源（dry-run 不执行）"
+    return 0
   fi
+
+  # 原源只备份一次，后续回退不覆盖它
+  if [[ ! -f "$APT_SOURCES.bak" && -f "$APT_SOURCES" ]]; then
+    $SUDO cp -a "$APT_SOURCES" "$APT_SOURCES.bak" 2>/dev/null || true
+    info "已备份原源：$APT_SOURCES.bak"
+  fi
+
+  local entry name ubuntu ros
+  for entry in "${MIRROR_CANDIDATES[@]}"; do
+    IFS='|' read -r name ubuntu ros <<<"$entry"
+    info "尝试镜像：$name（$ubuntu）"
+    if ! write_ubuntu_source "$ubuntu" 2>/dev/null; then
+      warn "  写入失败，跳过"
+      continue
+    fi
+    if apt_update; then
+      APT_MIRROR_NAME="$name"; APT_MIRROR_OK=1
+      [[ "$ros" != "-" ]] && ROS_MIRROR="$ros"
+      info "  ✓ 可用，系统源已切到：$name"
+      return 0
+    fi
+    warn "  ✗ 不可达（DNS/网络/代理）"
+  done
+
+  # 全都不行：尽量恢复原源，再失败就带诊断退出
+  if [[ -f "$APT_SOURCES.bak" ]]; then
+    $SUDO cp -a "$APT_SOURCES.bak" "$APT_SOURCES" 2>/dev/null || true
+    warn "全部候选不可用，已恢复原源"
+  fi
+  fail "无法找到可用的 apt 源（中科大/阿里云/清华/官方 都不通）。$(apt_diag)"
 }
 
 # ---------------------------------------------------------------------------
