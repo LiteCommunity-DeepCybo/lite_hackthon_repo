@@ -109,6 +109,22 @@ run() {                       # 普通命令
   "$@" || { printf '%s[FAIL]%s 命令失败：%s\n' "$C_ERR" "$C_OFF" "$*" >&2; return 1; }
 }
 
+try_run() {                   # 同 run，但失败时不打 [FAIL]（调用方自己给提示）
+  if [ "$DRY" = 1 ]; then log "[dry-run] $*"; return 0; fi
+  "$@"
+}
+
+try_root() {                  # 同 as_root，但失败时不打 [FAIL]
+  if [ "$(id -u)" -eq 0 ]; then
+    try_run "$@"
+  elif [ -n "$SUDO_PW" ]; then
+    if [ "$DRY" = 1 ]; then log "[dry-run] sudo $*"; return 0; fi
+    printf '%s\n' "$SUDO_PW" | sudo -S -p '' "$@"
+  else
+    try_run sudo "$@"
+  fi
+}
+
 as_root() {                   # 需要 root 的命令
   if [ "$(id -u)" -eq 0 ]; then
     run "$@"
@@ -292,32 +308,40 @@ install_dsh() {
   local -a allow=(--allow-scripts=@deepseek-ai/dsh-subprocess-local,koffi,node-pty,protobufjs)
   [ -n "$REGISTRY" ] && flags+=(--registry="$REGISTRY")
 
-  log "npm install -g $spec ${flags[*]} ${allow[*]}"
+  # 回退用的参数：去掉原 registry，换成 fallback
+  local -a retry_r=()
+  for f in "${flags[@]}"; do [[ "$f" == --registry=* ]] || retry_r+=("$f"); done
+  [[ -n "$REGISTRY" ]] && retry_r+=(--registry="$REGISTRY_FALLBACK")
 
-  local npm_cmd=(npm install -g "$spec" "${flags[@]}" "${allow[@]}")
+  local -a base=(npm install -g "$spec")
+  local -a cmd1=("${base[@]}" "${flags[@]}" "${allow[@]}")
+  local -a cmd2=("${base[@]}" "${retry_r[@]}" "${allow[@]}")
+  local -a cmd3=("${base[@]}" "${retry_r[@]}")
+
   local rc=0
-  if [ "$MODE" = "system" ]; then
-    as_root "${npm_cmd[@]}" || rc=$?
-  else
-    run "${npm_cmd[@]}" || rc=$?
+  log "registry : ${REGISTRY:-npm 默认}"
+  log ">=1: npm install -g $spec ${flags[*]} ${allow[*]}"
+  if [ "$MODE" = "system" ]; then try_root "${cmd1[@]}" || rc=$?; else try_run "${cmd1[@]}" || rc=$?; fi
+
+  # registry 不可用（如中科大 npm 代理连不上）→ 换 npmmirror 重试（首次失败只告警，不算错）
+  if [ "$rc" -ne 0 ] && [ -n "$REGISTRY" ]; then
+    warn "registry 不可用（见上方 npm 报错），将回退 $REGISTRY_FALLBACK 重试"
+    rc=0
+    if [ "$MODE" = "system" ]; then try_root "${cmd2[@]}" || rc=$?; else try_run "${cmd2[@]}" || rc=$?; fi
   fi
 
-  if [ "$rc" -ne 0 ] && [[ " ${flags[*]} " == *" --registry="* ]]; then
-    # registry 不可用（如中科大 npm 代理连不上）→ 换 npmmirror 重试
-    warn "registry 安装失败，回退 $REGISTRY_FALLBACK 重试"
-    local -a retry_r=()
-    for f in "${flags[@]}"; do [[ "$f" == --registry=* ]] || retry_r+=("$f"); done
-    retry_r+=(--registry="$REGISTRY_FALLBACK")
-    local -a cmd_r=(npm install -g "$spec" "${retry_r[@]}" "${allow[@]}")
+  # 仍失败：可能是旧版 npm 不认识 --allow-scripts —— 去掉它再试（保持同一个 registry）
+  if [ "$rc" -ne 0 ]; then
+    warn "--allow-scripts 可能不被当前 npm 支持，或网络仍不通 —— 去掉该参数再试（registry 不变）"
     rc=0
-    if [ "$MODE" = "system" ]; then as_root "${cmd_r[@]}" || rc=$?; else run "${cmd_r[@]}" || rc=$?; fi
+    if [ "$MODE" = "system" ]; then try_root "${cmd3[@]}" || rc=$?; else try_run "${cmd3[@]}" || rc=$?; fi
   fi
 
   if [ "$rc" -ne 0 ]; then
-    # 老版本 npm 不认识 --allow-scripts，去掉重试一次
-    warn "--allow-scripts 不被当前 npm 支持，去掉后重试"
-    local -a retry=(npm install -g "$spec" "${flags[@]}")
-    if [ "$MODE" = "system" ]; then as_root "${retry[@]}"; else run "${retry[@]}"; fi
+    die "npm 安装 $spec 失败（已尝试 ${REGISTRY:-默认}、$REGISTRY_FALLBACK，并去掉 --allow-scripts）。
+  常见原因：网络/代理不通、npm 源被限制。
+  排查：npm config get registry ; npm view $DSH_PKG version
+  完整日志：$LOG"
   fi
 
   hash -r
