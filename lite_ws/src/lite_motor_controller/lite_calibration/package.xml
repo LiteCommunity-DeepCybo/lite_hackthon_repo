@@ -12,10 +12,8 @@
   <maintainer email="chouhai@todo.invalid">chouhai</maintainer>
   <license>Apache-2.0</license>
 
-  <buildtool_depend>ament_python</buildtool_depend>
-
-  <!-- 归零复用 robstride_hardware 安装的 set_zero 可执行文件 -->
-  <exec_depend>robstride_hardware</exec_depend>
+  <!-- 归零复用 lite_driver 安装的 set_zero 可执行文件 -->
+  <exec_depend>lite_driver</exec_depend>
   <exec_depend>rclpy</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>

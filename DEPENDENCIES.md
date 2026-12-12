@@ -21,9 +21,17 @@
 ```
 
 - 仅 **Ubuntu 24.04 noble** 有 Jazzy 二进制包；其它发行版需源码编译 ROS。
-- 默认用 TUNA 镜像（`https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu`），可用
-  `ROS_MIRROR=https://packages.ros.org/ros2/ubuntu` 覆盖。
-- 机器上已有 Jazzy 时，这个开关什么也不做。
+- 已有 Jazzy 时，`--install-ros` 可补装 rosdep、初始化数据库，并在安装失败时重新验证软件源后重试一次。自检逐项检查项目所需的 ROS 组件，无需另装 `desktop` 元包。
+- 默认保留可用的 Ubuntu 源。指定 `UBUNTU_MIRROR` 后优先验证该地址，失败后按中科大、阿里云、清华、官方的顺序回退。索引更新必须成功，且能从仓库查到 `pick_ik` 所需的 `librange-v3-dev`。
+- 新装 ROS 时默认用中科大，若切换到内置 Ubuntu 镜像则使用配套的 ROS 源。`ROS_MIRROR` 可覆盖此选择。已有 Jazzy 时保留现有 ROS 源。
+
+例如，指定 Ubuntu 和 ROS 官方源运行安装脚本
+
+```bash
+UBUNTU_MIRROR=https://archive.ubuntu.com/ubuntu/ \
+ROS_MIRROR=http://packages.ros.org/ros2/ubuntu \
+./tools/install_deps.sh --install-ros
+```
 
 ## 装配方式
 
@@ -32,9 +40,9 @@
 ./tools/install_deps.sh               # 校验 SHA256SUMS + rosdep install + 系统工具
 ```
 
-`install_deps.sh` 做四件事：`sha256sum -c SHA256SUMS`、载入 Jazzy、`rosdep install --from-paths lite_ws/src --ignore-src -r -y`、`apt-get install build-essential cmake git iproute2 can-utils`。
+脚本先校验 SHA256SUMS 和软件源，再载入 Jazzy，执行 `rosdep install --from-paths lite_ws/src --ignore-src -y`，最后补齐工具、相机和 MoveIt 组件。遇到无法解析的依赖会报错退出。
 
-## rosdep 解析出的 apt 包（44 个 ROS 包）
+## rosdep 解析出的部分 ROS 包
 
 ```
 ros-jazzy-ament-cmake ros-jazzy-ament-cmake-gtest ros-jazzy-ament-flake8
@@ -55,13 +63,13 @@ ros-jazzy-srdfdom ros-jazzy-std-msgs ros-jazzy-std-srvs ros-jazzy-tf2-msgs
 ros-jazzy-urdf ros-jazzy-visualization-msgs ros-jazzy-xacro
 ```
 
-## 非 ROS 系统包（6 个，来自 rosdep）
+## 部分非 ROS 系统包（来自 rosdep）
 
 ```
 libeigen3-dev libcurl4-openssl-dev libyaml-cpp-dev python3-pytest python3-yaml zlib1g-dev
 ```
 
-## 脚本额外补的包（rosdep 不覆盖）
+## 脚本显式安装的包
 
 ```
 # 编译链与 CAN
@@ -76,8 +84,7 @@ ros-jazzy-moveit-ros-visualization ros-jazzy-moveit-setup-assistant
 ```
 
 `can-utils`（`candump`/`cansend`）只用于排查总线；`iproute2` 用于配置 CAN 口。
-相机栈与 MoveIt 组件都没有任何 `package.xml` 声明，rosdep 解析不到，必须由
-`install_deps.sh` 显式安装。
+部分相机栈与 MoveIt 组件也在 `package.xml` 中声明。完整的显式安装清单见 `tools/install_deps.sh` 中的 `EXTRA_PKGS`。
 
 ## pinocchio：为什么随包带 4.0.0
 

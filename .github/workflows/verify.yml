@@ -8,12 +8,31 @@ on:
   workflow_dispatch:
 
 jobs:
+  installer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: 离线验证镜像回退、保留原源和安装重试
+        run: bash .github/tests/install_deps.sh
+
+  rosdep:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v4
+      - name: 验证 Jazzy 工作区依赖能完整解析
+        shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          rosdep update --rosdistro jazzy
+          rosdep install --from-paths lite_ws/src --ignore-src --rosdistro jazzy -s
+
   checksums:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: 校验 SHA256SUMS（942 项，含 third_party）
+      - name: 校验 SHA256SUMS（含 third_party）
         run: sha256sum -c SHA256SUMS --quiet
 
       - name: 仓库文件是否都在清单里

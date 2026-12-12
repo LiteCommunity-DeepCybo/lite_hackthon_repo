@@ -63,8 +63,8 @@ echo "  Python: $(/usr/bin/python3 -V 2>&1)（必须用系统 python）"
 # ---------------------------------------------------------------------------
 echo
 echo "[2/6] ROS 2 软件包"
+# 已有 Jazzy 的机器可以按需安装组件，无需额外安装 desktop 元包。
 PKGS="
-desktop
 controller_manager
 controller_interface
 hardware_interface
