@@ -13,7 +13,6 @@
   <!-- 本包是 ament_python，但**不含 Python 节点**：只装 launch 与 config。
        原上层聚合节点 lite_mode_mux 的职责已由 lite_bridge 的
        bridge_node（C++）吸收，其源码与 deprecated/ 一并移除。 -->
-  <buildtool_depend>ament_python</buildtool_depend>
 
   <!-- calibration_file 的默认值指向 lite_calibration 安装的 calibration.yaml，
        故是运行时依赖。 -->

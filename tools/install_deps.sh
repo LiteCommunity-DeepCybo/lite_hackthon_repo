@@ -5,17 +5,17 @@
 # 按顺序做四件事：
 #   1. 校验归档完整性   sha256sum -c SHA256SUMS --quiet
 #   2. 载入 ROS 2 Jazzy  source /opt/ros/jazzy/setup.bash
-#   3. 安装 ROS 依赖     rosdep install --from-paths lite_ws/src --ignore-src -r -y
+#   3. 安装 ROS 依赖     rosdep install --from-paths lite_ws/src --ignore-src -y
 #   4. 补 rosdep 管不到的 apt 包（清单见下面 EXTRA_PKGS）
 #
-# 第 4 步补的是 rosdep 管不到的部分：
+# 第 4 步显式安装以下组件：
 #   · 编译链：build-essential / cmake / git
 #   · 配 CAN 与看总线：iproute2（ip）/ can-utils（candump）
 #   · RealSense 相机栈：ros-jazzy-realsense2-camera / camera-info-manager /
 #     image-transport-plugins，以及 v4l-utils / ffmpeg / python3-pydantic
 #   · MoveIt 组件：planners / ros-move-group / simple-controller-manager /
 #     configs-utils / ros-visualization / setup-assistant
-# 这些包都没有被任何 package.xml 声明，rosdep 不会装，必须显式拉。
+# 部分组件也由 package.xml 声明，显式安装可覆盖未声明的工具和插件。
 #
 # 用法：
 #   ./tools/install_deps.sh                  # 正常安装
@@ -54,21 +54,16 @@ DRY_RUN=0
 SKIP_CHECKSUM=0
 INSTALL_ROS=0
 PREFLIGHT=0
-ROS_MIRROR="${ROS_MIRROR:-https://mirrors.ustc.edu.cn/ros2/ubuntu}"   # 中科大镜像（原 TUNA）
-APT_SOURCES="${APT_SOURCES:-/etc/apt/sources.list.d/ubuntu.sources}"   # 可用环境变量覆盖（测试/非常规安装）
-UBUNTU_MIRROR="${UBUNTU_MIRROR:-http://mirrors.ustc.edu.cn/ubuntu/}"  # 首选：中科大
-UBUNTU_SUITES="noble noble-updates noble-security"
-
-# 首选中科大；它解析不了/连不上时按顺序回退（都验证 apt-get update 可用才采用）
-# 格式：名称|Ubuntu 源|ROS 源（- 表示无）
+ROS_MIRROR="${ROS_MIRROR:-}"
+UBUNTU_MIRROR="${UBUNTU_MIRROR:-}"
+APT_SOURCES="${APT_SOURCES:-/etc/apt/sources.list.d/ubuntu.sources}"
+# 名称 | Ubuntu 源 | 新装 ROS 时的默认源
 MIRROR_CANDIDATES=(
-  "中科大|http://mirrors.ustc.edu.cn/ubuntu/|https://mirrors.ustc.edu.cn/ros2/ubuntu"
+  "中科大|https://mirrors.ustc.edu.cn/ubuntu/|https://mirrors.ustc.edu.cn/ros2/ubuntu"
   "阿里云|https://mirrors.aliyun.com/ubuntu/|https://mirrors.aliyun.com/ros2/ubuntu"
   "清华|https://mirrors.tuna.tsinghua.edu.cn/ubuntu/|https://mirrors.tuna.tsinghua.edu.cn/ros2/ubuntu"
-  "官方|http://archive.ubuntu.com/ubuntu/|-"
+  "官方|https://archive.ubuntu.com/ubuntu/|http://packages.ros.org/ros2/ubuntu"
 )
-APT_MIRROR_NAME=""
-APT_MIRROR_OK=0
 
 usage() {
   awk 'NR == 1 { next } /^[^#]/ { exit } !/^# =+$/ { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"
@@ -109,11 +104,11 @@ ros_help() {
   A. 让本脚本装（需要 root + 网络，约 1.5 GB）：
        ./tools/install_deps.sh --install-ros
 
-  B. 自己装（仅 Ubuntu 24.04 noble 有二进制包，镜像用 TUNA）：
+  B. 自己装（仅 Ubuntu 24.04 noble 有二进制包，可通过 ROS_MIRROR 指定镜像）：
        sudo apt update && sudo apt install -y curl gnupg
        sudo curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \\
          -o /usr/share/keyrings/ros-archive-keyring.gpg
-       echo "deb [arch=\$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] $ROS_MIRROR noble main" \\
+       echo "deb [arch=\$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] ${ROS_MIRROR:-https://mirrors.ustc.edu.cn/ros2/ubuntu} noble main" \\
          | sudo tee /etc/apt/sources.list.d/ros2.list
        sudo apt update
        sudo apt install -y ros-jazzy-desktop ros-dev-tools
@@ -141,17 +136,16 @@ install_ros() {
   fi
 
   section "0/4 安装 ROS 2 Jazzy（$ROS_MIRROR）"
-  $SUDO apt-get update -qq || fail "apt-get update 失败（见上方输出）。$(apt_diag)"
   $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y curl gnupg
   if [[ ! -f /usr/share/keyrings/ros-archive-keyring.gpg ]]; then
     curl -fsSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key \
       | $SUDO tee /usr/share/keyrings/ros-archive-keyring.gpg >/dev/null
   fi
-  if ! grep -qs "$ROS_MIRROR" "$list" 2>/dev/null; then
+  if ! grep -Fqs -- "$ROS_MIRROR" "$list" 2>/dev/null; then
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] $ROS_MIRROR noble main" \
       | $SUDO tee "$list" >/dev/null
   fi
-  $SUDO apt-get update -qq || fail "apt-get update 失败（见上方输出）。$(apt_diag)"
+  apt_update "$list" || fail "ROS 索引更新失败，请检查 $ROS_MIRROR"
   $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y ros-jazzy-desktop ros-dev-tools \
     || fail "ROS 2 Jazzy 安装失败 —— 检查网络与 $ROS_MIRROR 是否可访问"
   quiet_source "$ROS_SETUP"
@@ -170,8 +164,8 @@ warn() { printf '   ! %s\n' "$1"; }
 
 preflight() {
   local -i rc=0 have_ros=0
-  local -a pkgs=() missing=()
-  local p k newest
+  local -a pkgs=() missing=() packages=()
+  local p keys resolved
 
   section "预检（只读，不安装任何东西）"
 
@@ -201,9 +195,10 @@ preflight() {
     info "路径    : $WORKSPACE（纯 ASCII）"
   fi
   info "locale  : $(locale 2>/dev/null | awk -F= '/^LANG=/{print $2; exit}')"
-  show_apt_source
-  if ! getent hosts mirrors.ustc.edu.cn >/dev/null 2>&1; then
-    warn "DNS 解析不到 mirrors.ustc.edu.cn —— 正式安装会自动回退到阿里云/清华/官方"
+  if [[ -f "$APT_SOURCES" ]]; then
+    info "Ubuntu 源: $(awk '/^URIs:/ {print $2}' "$APT_SOURCES" | paste -sd ' ')"
+  else
+    warn "找不到 $APT_SOURCES"
   fi
 
   # --- ROS / rosdep / 权限 ---
@@ -242,12 +237,9 @@ preflight() {
   fi
 
   # --- apt 索引 ---
-  newest="$(find /var/lib/apt/lists -name '*_Packages' -printf '%TY-%Tm-%Td\n' 2>/dev/null | sort | tail -1 || true)"
-  if [[ -z "$newest" ]]; then
-    warn "apt 索引为空 —— 先 sudo apt-get update，否则下面的计划不准"
+  if ! has_ubuntu_index "$APT_SOURCES"; then
+    warn "Ubuntu universe 索引中找不到 librange-v3-dev（pick_ik 需要），请检查软件源和网络"
     rc=1
-  else
-    info "apt 索引: 最近更新 $newest"
   fi
 
   # --- pinocchio 兼容层 ---
@@ -259,14 +251,19 @@ preflight() {
   fi
 
   # --- 依赖差异 ---
-  if (( have_ros )) && command -v rosdep >/dev/null 2>&1; then
-    while read -r k; do
-      # rosdep resolve 可能一行返回多个包（如 ffmpeg → ffmpeg libavcodec-dev …），要拆开
+  if (( have_ros )) && command -v rosdep >/dev/null 2>&1 && rosdep_ready; then
+    local -a key_list=()
+    keys="$(rosdep keys --from-paths lite_ws/src --ignore-src)" || fail "读取工作区依赖失败"
+    if [[ -n "$keys" ]]; then
+      mapfile -t key_list <<< "$keys"
+      resolved="$(rosdep resolve "${key_list[@]}")" || fail "rosdep 存在未解析的依赖（见上方输出）"
+      # 一条 apt 规则可能返回多个包，忽略 #apt、#ROSDEP 等标题。
       while read -r line; do
-        [[ -z "$line" ]] && continue
-        for p in $line; do pkgs+=("$p"); done
-      done < <(rosdep resolve "$k" 2>/dev/null | grep -v '^#' | grep -v '^$')
-    done < <(rosdep keys --from-paths lite_ws/src 2>/dev/null | sort -u)
+        [[ -z "$line" || "$line" == \#* ]] && continue
+        read -ra packages <<< "$line"
+        pkgs+=("${packages[@]}")
+      done <<< "$resolved"
+    fi
     pkgs+=("${EXTRA_PKGS[@]}")
 
     local -a uniq=()
@@ -283,7 +280,7 @@ preflight() {
 
     info ""
     if (( ${#missing[@]} == 0 )); then
-      info "依赖    : 全部已安装（${#pkgs[@]} 个 apt 包）"
+      info "依赖    : 未发现缺失的直接依赖"
     else
       local n_ros=0 n_other=0
       for p in "${missing[@]}"; do
@@ -297,7 +294,7 @@ preflight() {
         n_upg=$(printf '%s\n' "$sim" | sed -n 's/^\([0-9][0-9]*\) upgraded,.*/\1/p' | head -1)
         uris="$(LC_ALL=C apt-get --print-uris -y install "${missing[@]}" 2>/dev/null || true)"
         n_dl=$(printf '%s\n' "$uris" | grep -c "^'" || true)
-        size_h=$(printf '%s\n' "$uris" | grep "^'" | awk '{s+=$3} END{ if (s>0) printf "%.1f MB", s/1048576 }')
+        size_h=$(printf '%s\n' "$uris" | awk '/^\047/{s+=$3} END{ if (s>0) printf "%.1f MB", s/1048576 }')
         info "          连带新装 ${n_new:-?} 个、升级 ${n_upg:-?} 个；需下载 ${n_dl:-?} 个包，约 ${size_h:-未知}"
         info "          缺的前几个：$(printf '%s ' "${missing[@]:0:5}")"
       else
@@ -308,7 +305,7 @@ preflight() {
     fi
   else
     info ""
-    info "依赖    : 无法精确计算（ROS 未安装）—— 先跑 --install-ros 再预检"
+    info "依赖    : 无法精确计算（ROS 或 rosdep 未就绪）—— 先跑 --install-ros 再预检"
     rc=1
   fi
 
@@ -350,7 +347,6 @@ ensure_rosdep() {
   if ! command -v rosdep >/dev/null 2>&1; then
     if (( INSTALL_ROS )) && (( ! DRY_RUN )); then
       info "缺少 rosdep 命令，尝试安装 python3-rosdep"
-      $SUDO apt-get update -qq || true
       $SUDO env DEBIAN_FRONTEND=noninteractive apt-get install -y python3-rosdep \
         || fail "安装 python3-rosdep 失败 —— 检查 apt 源与网络"
       command -v rosdep >/dev/null 2>&1 || fail "装完 python3-rosdep 仍找不到 rosdep 命令"
@@ -405,81 +401,90 @@ ensure_rosdep() {
 }
 
 # ---------------------------------------------------------------------------
-# 系统 apt 源：固定中科大（不测速、不切换）
+# 只更新指定源。保留其他源的索引，避免无关第三方源影响 Ubuntu 镜像判断。
 # ---------------------------------------------------------------------------
-apt_source_is_ustc() {
-  [[ -f "$APT_SOURCES" ]] && grep -q 'mirrors.ustc.edu.cn/ubuntu' "$APT_SOURCES"
-}
-
-show_apt_source() {
-  if apt_source_is_ustc; then
-    info "apt 源  : 中科大（$APT_SOURCES）"
-  else
-    warn "apt 源  : 当前不是中科大（$APT_SOURCES）—— 正式安装时会自动换成中科大"
+apt_update() {
+  local -a opts=()
+  if [[ -n "${1:-}" ]]; then
+    opts=(-o "Dir::Etc::sourcelist=$1" -o Dir::Etc::sourceparts=-
+          -o APT::Get::List-Cleanup=false)
   fi
+  # 默认模式即使所有 InRelease 下载失败，也可能只给警告并返回 0。
+  $SUDO env DEBIAN_FRONTEND=noninteractive apt-get update -qq --error-on=any \
+    -o Acquire::Retries=1 -o Acquire::https::Timeout=15 -o Acquire::http::Timeout=15 "${opts[@]}"
 }
 
-apt_diag() {
-  {
-    echo "  检查网络 / DNS / 代理："
-    echo "    ping -c1 mirrors.ustc.edu.cn"
-    echo "    getent hosts mirrors.ustc.edu.cn || cat /etc/resolv.conf"
-    echo "    env | grep -i proxy"
-    echo "  当前 apt 源："
-    grep -hE '^(URIs|deb )' "$APT_SOURCES" /etc/apt/sources.list 2>/dev/null | sed 's/^/    /'
-  } >&2
+has_ubuntu_index() {
+  # madison 只列仓库版本，避免把 dpkg 中已安装的版本当作可用索引。
+  [[ -s "$1" ]] && apt-cache -o "Dir::Etc::sourcelist=$1" -o Dir::Etc::sourceparts=- \
+    madison librange-v3-dev | grep -F 'librange-v3-dev' >/dev/null
 }
 
-apt_update() {  # 返回 0/非 0，不打印 apt 的冗长输出
-  $SUDO env DEBIAN_FRONTEND=noninteractive apt-get update -qq
-}
-
-write_ubuntu_source() {  # $1=ubuntu 源
-  printf '%s\n' \
-    'Types: deb' \
-    "URIs: $1" \
-    "Suites: $UBUNTU_SUITES" \
-    'Components: main restricted universe multiverse' \
-    'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' \
-    | $SUDO tee "$APT_SOURCES" >/dev/null
-}
-
-ensure_ustc_apt_source() {
-  # 只读/演练模式不碰系统
-  if (( DRY_RUN )); then
-    info "将按 中科大 → 阿里云 → 清华 → 官方 依次验证，采用第一个可用的源（dry-run 不执行）"
-    return 0
-  fi
-
-  # 原源只备份一次，后续回退不覆盖它
-  if [[ ! -f "$APT_SOURCES.bak" && -f "$APT_SOURCES" ]]; then
-    $SUDO cp -a "$APT_SOURCES" "$APT_SOURCES.bak" 2>/dev/null || true
+activate_ubuntu_source() {
+  local staged
+  if [[ -f "$APT_SOURCES" && ! -e "$APT_SOURCES.bak" ]]; then
+    $SUDO cp -a "$APT_SOURCES" "$APT_SOURCES.bak" || fail "备份 $APT_SOURCES 失败，未切换源"
     info "已备份原源：$APT_SOURCES.bak"
   fi
+  # 在同一目录完成写入后再原子替换，写入失败时保留原文件。
+  staged="$($SUDO mktemp "$APT_SOURCES.XXXXXXXX")" || fail "无法创建临时源文件"
+  if ! $SUDO install -m 0644 "$1" "$staged" || ! $SUDO mv -f "$staged" "$APT_SOURCES"; then
+    $SUDO rm -f "$staged"
+    fail "无法启用 $APT_SOURCES"
+  fi
+}
 
+ensure_ubuntu_source() {
   local entry name ubuntu ros
-  for entry in "${MIRROR_CANDIDATES[@]}"; do
-    IFS='|' read -r name ubuntu ros <<<"$entry"
-    info "尝试镜像：$name（$ubuntu）"
-    if ! write_ubuntu_source "$ubuntu" 2>/dev/null; then
-      warn "  写入失败，跳过"
-      continue
-    fi
-    if apt_update; then
-      APT_MIRROR_NAME="$name"; APT_MIRROR_OK=1
-      [[ "$ros" != "-" ]] && ROS_MIRROR="$ros"
-      info "  ✓ 可用，系统源已切到：$name"
+  local -a candidates=("${MIRROR_CANDIDATES[@]}")
+  if [[ -n "$UBUNTU_MIRROR" ]]; then
+    [[ "$UBUNTU_MIRROR" =~ ^https?://[^[:space:]\|]+$ ]] || fail "UBUNTU_MIRROR 需要单个 HTTP(S) 地址"
+    candidates=("指定镜像|$UBUNTU_MIRROR|" "${candidates[@]}")
+  elif [[ -f "$APT_SOURCES" ]]; then
+    info "检查当前 Ubuntu 源：$APT_SOURCES"
+    if apt_update "$APT_SOURCES" && has_ubuntu_index "$APT_SOURCES"; then
+      info "当前 Ubuntu 源可用，保留原配置"
       return 0
     fi
-    warn "  ✗ 不可达（DNS/网络/代理）"
-  done
-
-  # 全都不行：尽量恢复原源，再失败就带诊断退出
-  if [[ -f "$APT_SOURCES.bak" ]]; then
-    $SUDO cp -a "$APT_SOURCES.bak" "$APT_SOURCES" 2>/dev/null || true
-    warn "全部候选不可用，已恢复原源"
+    warn "当前源更新失败或缺少 universe 索引，尝试其他镜像"
   fi
-  fail "无法找到可用的 apt 源（中科大/阿里云/清华/官方 都不通）。$(apt_diag)"
+
+  # 候选文件不放进 sources.list.d，验证失败或中断时不会污染系统配置。
+  candidate_file="$(mktemp --suffix=.sources)"
+  trap 'rm -f "$candidate_file"' EXIT
+  for entry in "${candidates[@]}"; do
+    IFS='|' read -r name ubuntu ros <<<"$entry"
+    info "尝试镜像：$name（$ubuntu）"
+    printf '%s\n' 'Types: deb' "URIs: $ubuntu" \
+      'Suites: noble noble-updates noble-security' \
+      'Components: main restricted universe multiverse' \
+      'Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg' > "$candidate_file"
+    if apt_update "$candidate_file" && has_ubuntu_index "$candidate_file"; then
+      activate_ubuntu_source "$candidate_file"
+      ROS_MIRROR="${ROS_MIRROR:-$ros}"
+      info "已验证 Ubuntu 索引并切换到：$name"
+      rm -f "$candidate_file"
+      trap - EXIT
+      return 0
+    fi
+    warn "$name 更新失败或缺少 librange-v3-dev，继续尝试"
+  done
+  fail "没有可用的 Ubuntu 镜像，未改写 $APT_SOURCES。请检查网络、代理及上方 APT 错误"
+}
+
+refresh_indexes() {
+  local list
+  ensure_ubuntu_source
+  # 新装 ROS 的分支会在添加源之后单独更新。
+  [[ -f "$ROS_SETUP" ]] || return 0
+  for list in /etc/apt/sources.list.d/ros2.{sources,list}; do
+    if [[ -f "$list" ]]; then
+      apt_update "$list" || fail "ROS 索引更新失败，请检查 $list 和网络"
+      return 0
+    fi
+  done
+  # 非标准 ROS 源路径时交给 APT 读取系统配置。
+  apt_update || fail "APT 索引更新失败，请检查上方报错及 ROS 软件源"
 }
 
 # ---------------------------------------------------------------------------
@@ -496,28 +501,15 @@ if [[ "$(id -u)" -ne 0 ]]; then
 fi
 (( DRY_RUN )) && SUDO=""
 
-if (( ! PREFLIGHT )); then
-  ensure_ustc_apt_source
-  (( DRY_RUN )) || { apt_update || info "apt-get update 失败，稍后重试（若持续失败看上面的源）"; }
-fi
-
-if [[ ! -f "$ROS_SETUP" ]]; then
-  if (( PREFLIGHT )); then
-    : # 预检自己会报告「ROS 未安装」，不在这里退出
-  elif (( INSTALL_ROS )); then
-    install_ros
-  else
-    ros_help
-    fail "没有 ROS 2 Jazzy —— 先按上面的方法装，或加 --install-ros 让本脚本装"
-  fi
-fi
-
 if (( PREFLIGHT )); then
   preflight
   exit $?
 fi
+if [[ ! -f "$ROS_SETUP" ]] && (( ! INSTALL_ROS )); then
+  ros_help
+  exit 1
+fi
 
-command -v rosdep >/dev/null 2>&1 || fail "找不到 rosdep —— ROS 安装不完整（缺 python3-rosdep）"
 command -v sha256sum >/dev/null 2>&1 || fail "找不到 sha256sum（coreutils 缺失？）"
 
 info "ROS 环境：$ROS_SETUP"
@@ -539,6 +531,20 @@ else
 fi
 
 # ---------------------------------------------------------------------------
+# 校验通过后再进行系统变更，避免在其他发行版写入 noble 源。
+if (( DRY_RUN )); then
+  info "演练模式：跳过镜像验证和系统源变更"
+else
+  ( . /etc/os-release && [[ "$ID" == ubuntu && "$VERSION_ID" == 24.04 ]] ) \
+    || fail "自动配置软件源仅支持 Ubuntu 24.04"
+  refresh_indexes
+fi
+if [[ ! -f "$ROS_SETUP" ]]; then
+  ROS_MIRROR="${ROS_MIRROR:-https://mirrors.ustc.edu.cn/ros2/ubuntu}"
+  install_ros
+fi
+
+# ---------------------------------------------------------------------------
 # 2) ROS 环境
 # ---------------------------------------------------------------------------
 section "2/4 载入 ROS 2 Jazzy"
@@ -552,15 +558,16 @@ ensure_rosdep
 # 3) ROS 依赖
 # ---------------------------------------------------------------------------
 section "3/4 rosdep install"
-ROSDEP_ARGS=(install --from-paths lite_ws/src --ignore-src -r -y)
+ROSDEP_ARGS=(install --from-paths lite_ws/src --ignore-src -y)
 (( DRY_RUN )) && ROSDEP_ARGS+=(-s)
 
-# ament_python / robstride_hardware 在 rosdep 库里没有定义，-r 会跳过并继续
 if ! rosdep "${ROSDEP_ARGS[@]}"; then
   if (( INSTALL_ROS )) && (( ! DRY_RUN )); then
+    # 未知依赖键不会因刷新 APT 而恢复，先确认解析本身能通过。
+    rosdep "${ROSDEP_ARGS[@]}" -s >/dev/null || fail "rosdep 依赖解析失败，请检查 package.xml 和 rosdep 数据库"
     echo
     info "rosdep install 失败，刷新 apt 索引后重试一次……"
-    $SUDO apt-get update -qq || info "apt-get update 也失败了（继续尝试安装）"
+    refresh_indexes
     rosdep "${ROSDEP_ARGS[@]}" || fail "rosdep install 仍然失败（原因见上方输出）"
   else
     fail "rosdep 执行失败 —— 可先 sudo apt-get update 再重试；若提示数据库未初始化，先跑 sudo rosdep init && rosdep update"
@@ -580,7 +587,7 @@ if ! $SUDO env DEBIAN_FRONTEND=noninteractive apt-get "${APT_ARGS[@]}"; then
   if (( INSTALL_ROS )) && (( ! DRY_RUN )); then
     echo
     info "apt-get 失败，刷新索引后重试一次……"
-    $SUDO apt-get update || fail "apt-get update 失败 —— 检查网络/镜像后重试"
+    refresh_indexes
     $SUDO env DEBIAN_FRONTEND=noninteractive apt-get "${APT_ARGS[@]}" \
       || fail "apt-get 安装仍然失败（原因见上方输出）"
   else
@@ -591,6 +598,11 @@ fi
 # ---------------------------------------------------------------------------
 # 汇总
 # ---------------------------------------------------------------------------
+if (( DRY_RUN )); then
+  info "模拟完成，未安装软件包"
+  exit 0
+fi
+rosdep check --from-paths lite_ws/src --ignore-src || fail "工作区仍有未满足的依赖（见上方输出）"
 section "完成"
 info "依赖已就绪。下一步："
 info "  ./tools/check_deps.sh      # 依赖自检"
